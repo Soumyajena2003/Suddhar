@@ -54,7 +54,7 @@ def test_pure_helpers():
 
 
 def test_public_pages(client):
-    for p in ("/", "/privacy", "/login", "/signup", "/healthz"):
+    for p in ("/", "/privacy", "/login", "/signup", "/healthz", "/demo"):
         assert client.get(p).status_code == 200
     assert client.get("/today", follow_redirects=False).status_code == 303
 
@@ -202,3 +202,15 @@ def test_notebook_pdf_and_delete(client):
     db = SessionLocal()
     assert db.query(Mistake).count() == 0 and db.query(Topic).count() == 0 and db.query(Review).count() == 0
     db.close()
+
+
+def test_demo_page_and_assets():
+    from pathlib import Path
+    from fastapi.testclient import TestClient
+    from app.main import app
+    c = TestClient(app)
+    html = c.get("/demo").text
+    assert "sample-mistake-notebook.pdf" in html and "step4.jpg" in html
+    for name in ("step1.jpg", "step2.jpg", "step3.jpg", "step4.jpg", "sample-test.jpg", "sample-mistake-notebook.pdf"):
+        assert c.get(f"/static/demo/{name}").status_code == 200, name
+    assert c.get("/static/demo/sample-mistake-notebook.pdf").headers["content-type"] == "application/pdf"

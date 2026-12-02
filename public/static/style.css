@@ -72,3 +72,11 @@ code.f{display:block;background:#f1f3ef;border-radius:8px;padding:6px 10px;margi
 .mist select{width:auto;min-height:38px;padding:6px 10px}
 .mist button{min-height:38px;padding:6px 14px}
 @media (max-width:520px){.wrap{padding:14px 14px 48px}.btn{width:100%;text-align:center}.top nav .btn{width:auto}}
+
+/* demo page */
+.demo-step{display:grid;gap:14px;margin:0 0 26px}
+.demo-step .num{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--green);color:#fff;font-weight:700;margin-right:8px}
+.demo-step h3{margin:0}
+.demo-shot{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:var(--r);background:#fff}
+.demo-try{display:flex;gap:12px;flex-wrap:wrap;margin-top:14px}
+@media(min-width:820px){.demo-step{grid-template-columns:1fr 1.3fr;align-items:start;gap:22px}.demo-step:nth-child(even) .demo-text{order:2}}

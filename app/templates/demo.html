@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}See how {{ app_name }} works – demo{% endblock %}
+{% block content %}
+<section class="hero">
+  <span class="pill">Live demo · no sign-up needed</span>
+  <h1 style="margin-top:14px">See it on a real test, start to finish.</h1>
+  <p class="lead">Here is a sample NEET result sheet going through {{ app_name }}: upload, why each mark was lost, a 15-minute fix, and the monthly notebook PDF. Same screens you will see.</p>
+  <div class="cta">
+    <a class="btn" href="/signup">Try it with your test</a>
+    <a class="btn ghost" href="/static/demo/sample-mistake-notebook.pdf" target="_blank" rel="noopener">Open the sample notebook (PDF)</a>
+  </div>
+</section>
+
+<section class="block">
+  <div class="demo-step">
+    <div class="demo-text card">
+      <h3><span class="num">1</span>Upload a result page</h3>
+      <p class="muted">A screenshot or PDF of any test series' result page, with your answers. This sample has 3 wrong and 1 skipped Physics question, 2 Biology questions and 1 Chemistry question.</p>
+      <div class="demo-try">
+        <a class="btn small ghost" href="/static/demo/sample-test.jpg" download>Download the sample test image</a>
+      </div>
+      <p class="muted small" style="margin-top:10px">Sign up and upload it yourself to see the exact same result.</p>
+    </div>
+    <img class="demo-shot" src="/static/demo/step1.jpg" alt="Upload page with a sample test result image chosen" loading="lazy" width="945" height="905">
+  </div>
+
+  <div class="demo-step">
+    <div class="demo-text card">
+      <h3><span class="num">2</span>See why you lost marks</h3>
+      <p class="muted">7 mistakes found, grouped by cause: factual recall, concept gap, calculation slip, forgotten formula. Chemistry is counted but not analysed yet. The concepts to fix first are listed with a 15-minute button.</p>
+    </div>
+    <img class="demo-shot" src="/static/demo/step2.jpg" alt="Analysis summary showing causes of lost marks and concepts to fix first" loading="lazy" width="959" height="908">
+  </div>
+
+  <div class="demo-step">
+    <div class="demo-text card">
+      <h3><span class="num">3</span>Check every mistake</h3>
+      <p class="muted">Each question shows your answer, the correct one and a likely reason. If the AI guessed the cause wrong, change it in one tap.</p>
+    </div>
+    <img class="demo-shot" src="/static/demo/step3.jpg" alt="List of mistakes with chapter, likely reason and a cause selector" loading="lazy" width="962" height="877">
+  </div>
+
+  <div class="demo-step">
+    <div class="demo-text card">
+      <h3><span class="num">4</span>Fix it in 15 minutes</h3>
+      <p class="muted">Key points, the formulas that matter, a tip for the exact confusion, then practice questions. The same concept comes back on day 7, 14 and 21.</p>
+    </div>
+    <img class="demo-shot" src="/static/demo/step4.jpg" alt="Learn and fix page with key points, formulas and practice questions" loading="lazy" width="946" height="907">
+  </div>
+</section>
+
+<section class="block">
+  <div class="card">
+    <h3>The monthly Mistake Notebook</h3>
+    <p class="muted">At month end you get a PDF built from your own mistakes: every concept, why it was lost, key points, formulas and the original question. This one was generated from the sample test above.</p>
+    <div class="demo-try">
+      <a class="btn" href="/static/demo/sample-mistake-notebook.pdf" target="_blank" rel="noopener">Open the sample notebook (PDF)</a>
+      <a class="btn ghost" href="/static/demo/sample-mistake-notebook.pdf" download>Download</a>
+    </div>
+    <p class="muted small" style="margin-top:12px">AI-generated notes. Check formulas against NCERT or your teacher.</p>
+  </div>
+  <div class="cta" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:18px">
+    <a class="btn" href="/signup">Upload your first test</a>
+    <a class="btn ghost" href="/">Back to home</a>
+  </div>
+</section>
+{% endblock %}
