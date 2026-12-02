@@ -37,7 +37,9 @@ def configured() -> bool:
 
 
 def model_name() -> str:
-    return settings.gemini_model if settings.ai_provider == "gemini" else settings.ai_model
+    if settings.ai_provider == "gemini":
+        return _gemini_working or settings.gemini_model
+    return settings.ai_model
 
 
 def explain_error(e: Exception) -> tuple[str, str]:
@@ -108,45 +110,56 @@ def _gemini_parts(content: list) -> list:
     return parts
 
 
+_gemini_working = ""  # last model that answered, for /healthz
+
+
 def _gemini_call(body: dict, timeout: float) -> dict:
+    global _gemini_working
     import httpx
 
-    url = GEMINI_URL.format(model=settings.gemini_model)
     headers = {"x-goog-api-key": settings.gemini_key, "content-type": "application/json"}
-    last = None
-    for attempt in range(settings.ai_retries + 1):
-        try:
-            r = httpx.post(url, headers=headers, json=body, timeout=timeout)
-        except httpx.TimeoutException as e:
-            last = ("Reading the test took too long. Try uploading fewer or smaller pages.", "Timeout")
-            log.warning("Gemini timeout: %s", e)
-        except httpx.HTTPError as e:
-            last = ("Could not reach the AI service. Please try again in a minute.", type(e).__name__)
-        else:
-            if r.status_code == 200:
-                return r.json()
-            detail = ""
+    models = [settings.gemini_model] + [m for m in settings.gemini_fallbacks if m != settings.gemini_model]
+    last = ("The AI service is busy right now. Please try again in a minute.", "Gemini")
+    for model in models:
+        url = GEMINI_URL.format(model=model)
+        retry_model = False
+        for attempt in range(settings.ai_retries + 1):
             try:
-                detail = r.json().get("error", {}).get("message", "")
-            except Exception:
-                pass
-            log.error("Gemini HTTP %s: %s", r.status_code, detail[:300])
-            code = f"Gemini {r.status_code}"
-            low = detail.lower()
-            if r.status_code == 429:
-                last = ("Lots of students are using Sudhaar right now. Please try again in a minute.", code)
-            elif r.status_code in (401, 403) or "api key" in low:
-                last = ("The AI service is not set up correctly on this server (API key rejected).", code)
-            elif r.status_code == 404:
-                last = ("The AI model configured on this server is unavailable.", code)
-            elif r.status_code == 400:
-                last = ("We couldn't process that file. Try a clearer photo or a smaller PDF.", code)
+                r = httpx.post(url, headers=headers, json=body, timeout=timeout)
+            except httpx.TimeoutException as e:
+                last = ("Reading the test took too long. Try uploading fewer or smaller pages.", "Timeout")
+                log.warning("Gemini timeout: %s", e)
+            except httpx.HTTPError as e:
+                last = ("Could not reach the AI service. Please try again in a minute.", type(e).__name__)
             else:
-                last = ("The AI service is busy right now. Please try again in a minute.", code)
-            if r.status_code not in (429, 500, 502, 503, 504):
-                break
-        if attempt < settings.ai_retries:
-            time.sleep(4)
+                if r.status_code == 200:
+                    _gemini_working = model
+                    return r.json()
+                detail = ""
+                try:
+                    detail = r.json().get("error", {}).get("message", "")
+                except Exception:
+                    pass
+                log.error("Gemini %s HTTP %s: %s", model, r.status_code, detail[:300])
+                code = f"Gemini {r.status_code}"
+                low = detail.lower()
+                if r.status_code == 429:
+                    last = ("Lots of students are using Sudhaar right now. Please try again in a minute.", code)
+                elif r.status_code in (401, 403) or "api key" in low:
+                    last = ("The AI service is not set up correctly on this server (API key rejected).", code)
+                elif r.status_code == 404:
+                    last = ("The AI model configured on this server is unavailable.", code)
+                    retry_model = True  # retired model: move on to the next one
+                elif r.status_code == 400:
+                    last = ("We couldn't process that file. Try a clearer photo or a smaller PDF.", code)
+                else:
+                    last = ("The AI service is busy right now. Please try again in a minute.", code)
+                if r.status_code == 404 or r.status_code not in (429, 500, 502, 503, 504):
+                    break
+            if attempt < settings.ai_retries:
+                time.sleep(4)
+        if not retry_model:
+            break
     raise AIError(f"{last[0]} [{last[1]}]")
 
 
@@ -181,14 +194,11 @@ def _run_gemini(system: str, content: list, tool: dict, max_tokens: int) -> dict
 def ping() -> None:
     """One tiny real call, for /healthz?ai=1. Raises on any failure."""
     if settings.ai_provider == "gemini":
-        import httpx
-
-        r = httpx.post(GEMINI_URL.format(model=settings.gemini_model),
-                       headers={"x-goog-api-key": settings.gemini_key}, timeout=20,
-                       json={"contents": [{"role": "user", "parts": [{"text": "hi"}]}],
-                             "generationConfig": {"maxOutputTokens": 50}})
-        if r.status_code != 200:
-            raise RuntimeError(f"Gemini {r.status_code}: {r.text[:200]}")
+        try:
+            _gemini_call({"contents": [{"role": "user", "parts": [{"text": "hi"}]}],
+                          "generationConfig": {"maxOutputTokens": 50}}, 20)
+        except AIError as e:
+            raise RuntimeError(str(e)) from e
         return
     import anthropic
 

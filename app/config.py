@@ -26,7 +26,9 @@ class Settings:
     # Google AI Studio (Gemini) is the alternative provider. It is used when only a Gemini key is set,
     # or when AI_PROVIDER=gemini.
     gemini_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
-    gemini_model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+    gemini_model = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    # If the chosen model is retired or unavailable (HTTP 404), try these in order.
+    gemini_fallbacks = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.6-flash"]
     # Forgiving setup: pick the provider by what the keys look like, so a Google key pasted into
     # ANTHROPIC_API_KEY, or a junk Anthropic value next to a good Gemini key, still works.
     if anthropic_key.startswith("AIza"):

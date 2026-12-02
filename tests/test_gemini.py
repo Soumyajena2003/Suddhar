@@ -92,3 +92,20 @@ def test_provider_picked_by_key_shape(monkeypatch, anth, gem, expected):
     finally:
         monkeypatch.undo()
         importlib.reload(config)
+
+
+def test_retired_model_falls_back_to_next(gemini, monkeypatch):
+    import httpx
+    monkeypatch.setattr(settings, "gemini_model", "gemini-old")
+    tried = []
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        tried.append(url.split("/models/")[1].split(":")[0])
+        if tried[-1] in ("gemini-old", "gemini-3.5-flash-lite"):
+            return FakeResp(404, {"error": {"message": "no longer available"}})
+        return FakeResp(200, {"candidates": [{"content": {"parts": [{"text": "{}"}]}}]})
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    assert ai._run_tool("s", [{"type": "text", "text": "t"}], ai.ANALYZE_TOOL, 100) == {}
+    assert tried == ["gemini-old", "gemini-3.5-flash-lite", "gemini-3.5-flash"]
+    assert ai.model_name() == "gemini-3.5-flash"
