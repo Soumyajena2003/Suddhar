@@ -1,4 +1,5 @@
 import logging
+import os
 from pathlib import Path
 
 from fastapi import FastAPI, Query, Request
@@ -75,6 +76,9 @@ def healthz(check: int = Query(0, alias="ai")):
     info = {"db_dialect": engine.dialect.name, "on_vercel": settings.on_vercel,
             "secret_key_set": settings.secret_key != "dev-only-change-me",
             "ai_provider": settings.ai_provider, "ai_key_set": ai.configured(),
+            "anthropic_key_kind": ("none" if not settings.anthropic_key else "sk-ant" if settings.anthropic_key.startswith("sk-ant") else "other"),
+            "gemini_key_set": bool(settings.gemini_key),
+            "build": (os.environ.get("VERCEL_GIT_COMMIT_SHA") or "local")[:7],
             "init_error": _db_error}
     try:
         with engine.connect() as conn:

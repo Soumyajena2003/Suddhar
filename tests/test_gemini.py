@@ -73,3 +73,22 @@ def test_google_key_in_anthropic_var_routes_to_gemini(monkeypatch):
     finally:
         monkeypatch.undo()
         importlib.reload(config)
+
+
+@pytest.mark.parametrize("anth,gem,expected", [
+    ("junk", "AIzaGOOD", "gemini"),      # unusable Anthropic value must not override a Gemini key
+    ("sk-ant-x", "AIzaGOOD", "anthropic"),
+    ("", "AIzaGOOD", "gemini"),
+    ("sk-ant-x", "", "anthropic"),
+])
+def test_provider_picked_by_key_shape(monkeypatch, anth, gem, expected):
+    import importlib
+    from app import config
+    monkeypatch.setenv("ANTHROPIC_API_KEY", anth)
+    monkeypatch.setenv("GEMINI_API_KEY", gem)
+    monkeypatch.delenv("AI_PROVIDER", raising=False)
+    try:
+        assert importlib.reload(config).settings.ai_provider == expected
+    finally:
+        monkeypatch.undo()
+        importlib.reload(config)
