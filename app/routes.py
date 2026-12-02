@@ -54,11 +54,6 @@ def go(path: str, msg: str = "") -> RedirectResponse:
 
 
 # ------------------------------------------------------------------ public pages
-@router.get("/healthz")
-def healthz():
-    return {"ok": True}
-
-
 @router.get("/")
 def home(request: Request, user: User | None = Depends(get_user)):
     return render(request, "home.html", user)
