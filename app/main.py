@@ -67,7 +67,7 @@ async def _http_error(request: Request, exc: StarletteHTTPException):
 
 
 @app.get("/healthz")
-def healthz():
+def healthz(ai: int = 0):
     """Deployment check. Reports DB status without revealing any credentials."""
     if _db_error:
         _init_db()  # retry: the first attempt may have hit a cold DB
@@ -83,6 +83,16 @@ def healthz():
         info["db_ok"] = False
         info["db_error"] = f"{type(exc).__name__}: {str(exc).splitlines()[0][:200] if str(exc) else ''}"
         info["hint"] = _db_hint()
+    if ai and settings.anthropic_key:  # /healthz?ai=1 makes one tiny real call to verify key + model
+        try:
+            import anthropic
+            anthropic.Anthropic(api_key=settings.anthropic_key, timeout=20, max_retries=0).messages.create(
+                model=settings.ai_model, max_tokens=5, messages=[{"role": "user", "content": "hi"}])
+            info["ai_ok"] = True
+        except Exception as exc:
+            info["ai_ok"] = False
+            info["ai_error"] = f"{type(exc).__name__} {getattr(exc, 'status_code', '')}: {str(exc)[:200]}"
+    info["ai_model"] = settings.ai_model
     return JSONResponse(info, status_code=200 if info["db_ok"] and not _db_error else 503)
 
 

@@ -28,6 +28,30 @@ class AIError(Exception):
 
 
 # ---------------------------------------------------------------- plumbing
+def explain_error(e: Exception) -> tuple[str, str]:
+    """Map an SDK failure to (message safe for students, short technical code for the operator)."""
+    import anthropic
+
+    status = getattr(e, "status_code", None)
+    code = f"{type(e).__name__}{f' {status}' if status else ''}"
+    if isinstance(e, (anthropic.AuthenticationError, anthropic.PermissionDeniedError)):
+        return "The AI service is not set up correctly on this server (API key rejected).", code
+    if isinstance(e, anthropic.NotFoundError):
+        return "The AI model configured on this server is unavailable.", code
+    if isinstance(e, anthropic.RateLimitError):
+        return "Lots of students are using Sudhaar right now. Please try again in a minute.", code
+    if isinstance(e, anthropic.APITimeoutError):
+        return "Reading the test took too long. Try uploading fewer or smaller pages.", code
+    if isinstance(e, anthropic.APIConnectionError):
+        return "Could not reach the AI service. Please try again in a minute.", code
+    if isinstance(e, anthropic.BadRequestError):
+        text = str(e).lower()
+        if "credit" in text or "billing" in text:
+            return "The AI service is out of credit on this server. Please try again later.", code
+        return "We couldn't process that file. Try a clearer photo or a smaller PDF.", code
+    return "The AI service is busy right now. Please try again in a minute.", code
+
+
 def _run_tool(system: str, content: list, tool: dict, max_tokens: int) -> dict:
     if not settings.anthropic_key:
         raise AIError("The AI service is not configured on this server yet.")
@@ -44,8 +68,9 @@ def _run_tool(system: str, content: list, tool: dict, max_tokens: int) -> dict:
             messages=[{"role": "user", "content": content}],
         )
     except Exception as e:  # network, rate limit, overload...
-        log.exception("AI call failed")
-        raise AIError("The AI service is busy right now. Please try again in a minute.") from e
+        friendly, code = explain_error(e)
+        log.exception("AI call failed (%s)", code)
+        raise AIError(f"{friendly} [{code}]") from e
     if resp.stop_reason == "max_tokens":
         raise AIError("That upload has too many questions to read in one go. Try fewer pages.")
     for block in resp.content:
