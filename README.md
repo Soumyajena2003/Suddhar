@@ -68,7 +68,9 @@ Any host that runs `uvicorn app.main:app` and gives you a Postgres `DATABASE_URL
 
 | Name | Purpose | Default |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | AI calls | – (required in production) |
+| `ANTHROPIC_API_KEY` | AI calls (Claude) | – (set this or `GEMINI_API_KEY` in production) |
+| `GEMINI_API_KEY` | AI calls via Google AI Studio (used when no Anthropic key is set, or `AI_PROVIDER=gemini`) | – |
+| `GEMINI_MODEL` | Gemini model name | `gemini-2.5-flash` |
 | `AI_MODEL` | Model id | `claude-sonnet-5-5` |
 | `AI_MODE` | `mock` = fake AI for dev/tests only | empty |
 | `SECRET_KEY` | Session signing | required when `APP_ENV=production` |

@@ -1,7 +1,7 @@
 import logging
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import models  # noqa: F401  (register tables)
+from . import ai, models  # noqa: F401  (register tables)
 from .config import settings
 from .db import Base, engine
 from .routes import LoginRequired, render, router
@@ -67,13 +67,14 @@ async def _http_error(request: Request, exc: StarletteHTTPException):
 
 
 @app.get("/healthz")
-def healthz(ai: int = 0):
+def healthz(check: int = Query(0, alias="ai")):
     """Deployment check. Reports DB status without revealing any credentials."""
+    check_ai = bool(check)
     if _db_error:
         _init_db()  # retry: the first attempt may have hit a cold DB
     info = {"db_dialect": engine.dialect.name, "on_vercel": settings.on_vercel,
             "secret_key_set": settings.secret_key != "dev-only-change-me",
-            "ai_key_set": bool(settings.anthropic_key) or settings.ai_mode == "mock",
+            "ai_provider": settings.ai_provider, "ai_key_set": ai.configured(),
             "init_error": _db_error}
     try:
         with engine.connect() as conn:
@@ -83,16 +84,14 @@ def healthz(ai: int = 0):
         info["db_ok"] = False
         info["db_error"] = f"{type(exc).__name__}: {str(exc).splitlines()[0][:200] if str(exc) else ''}"
         info["hint"] = _db_hint()
-    if ai and settings.anthropic_key:  # /healthz?ai=1 makes one tiny real call to verify key + model
+    if check_ai and ai.configured() and settings.ai_mode != "mock":  # one tiny real call: verifies key + model
         try:
-            import anthropic
-            anthropic.Anthropic(api_key=settings.anthropic_key, timeout=20, max_retries=0).messages.create(
-                model=settings.ai_model, max_tokens=5, messages=[{"role": "user", "content": "hi"}])
+            ai.ping()
             info["ai_ok"] = True
         except Exception as exc:
             info["ai_ok"] = False
             info["ai_error"] = f"{type(exc).__name__} {getattr(exc, 'status_code', '')}: {str(exc)[:200]}"
-    info["ai_model"] = settings.ai_model
+    info["ai_model"] = ai.model_name()
     return JSONResponse(info, status_code=200 if info["db_ok"] and not _db_error else 503)
 
 

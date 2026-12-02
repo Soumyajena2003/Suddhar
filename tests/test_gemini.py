@@ -1,0 +1,61 @@
+"""Gemini provider: request shape and error mapping, with the HTTP call mocked."""
+import json
+
+import pytest
+
+from app import ai
+from app.config import settings
+
+
+class FakeResp:
+    def __init__(self, status, payload):
+        self.status_code, self._p = status, payload
+
+    def json(self):
+        return self._p
+
+    @property
+    def text(self):
+        return json.dumps(self._p)
+
+
+@pytest.fixture
+def gemini(monkeypatch):
+    monkeypatch.setattr(settings, "ai_provider", "gemini")
+    monkeypatch.setattr(settings, "gemini_key", "test-key")
+    monkeypatch.setattr(settings, "ai_mode", "")
+    monkeypatch.setattr(settings, "ai_retries", 0)
+
+
+def test_gemini_request_and_parse(gemini, monkeypatch):
+    seen = {}
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        seen.update(url=url, headers=headers, body=json)
+        return FakeResp(200, {"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": '{"mistakes": []}'}]}}]})
+
+    import httpx
+    monkeypatch.setattr(httpx, "post", fake_post)
+    content = [ai._file_block("image/jpeg", b"abc"), {"type": "text", "text": "go"}]
+    out = ai._run_tool("sys", content, ai.ANALYZE_TOOL, 1000)
+    assert out == {"mistakes": []}
+    assert seen["headers"]["x-goog-api-key"] == "test-key" and ":generateContent" in seen["url"]
+    parts = seen["body"]["contents"][0]["parts"]
+    assert parts[0]["inlineData"]["mimeType"] == "image/jpeg" and parts[1] == {"text": "go"}
+    assert seen["body"]["generationConfig"]["responseJsonSchema"]["required"] == ["mistakes"]
+
+
+@pytest.mark.parametrize("status,needle", [(429, "Lots of students"), (403, "API key rejected"), (404, "unavailable")])
+def test_gemini_errors_are_specific(gemini, monkeypatch, status, needle):
+    import httpx
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: FakeResp(status, {"error": {"message": "x"}}))
+    with pytest.raises(ai.AIError) as e:
+        ai._run_tool("s", [{"type": "text", "text": "t"}], ai.ANALYZE_TOOL, 100)
+    assert needle in str(e.value) and f"Gemini {status}" in str(e.value)
+
+
+def test_gemini_truncated_output(gemini, monkeypatch):
+    import httpx
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: FakeResp(200, {"candidates": [{"finishReason": "MAX_TOKENS", "content": {"parts": []}}]}))
+    with pytest.raises(ai.AIError):
+        ai._run_tool("s", [{"type": "text", "text": "t"}], ai.ANALYZE_TOOL, 100)

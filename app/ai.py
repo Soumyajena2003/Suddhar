@@ -1,6 +1,8 @@
 """All AI calls live here. Set AI_MODE=mock to run the whole app without an API key."""
 import base64
+import json
 import logging
+import time
 
 from .config import settings
 from .syllabus import SUBJECTS
@@ -28,6 +30,16 @@ class AIError(Exception):
 
 
 # ---------------------------------------------------------------- plumbing
+def configured() -> bool:
+    if settings.ai_mode == "mock":
+        return True
+    return bool(settings.gemini_key if settings.ai_provider == "gemini" else settings.anthropic_key)
+
+
+def model_name() -> str:
+    return settings.gemini_model if settings.ai_provider == "gemini" else settings.ai_model
+
+
 def explain_error(e: Exception) -> tuple[str, str]:
     """Map an SDK failure to (message safe for students, short technical code for the operator)."""
     import anthropic
@@ -53,8 +65,10 @@ def explain_error(e: Exception) -> tuple[str, str]:
 
 
 def _run_tool(system: str, content: list, tool: dict, max_tokens: int) -> dict:
-    if not settings.anthropic_key:
+    if not configured():
         raise AIError("The AI service is not configured on this server yet.")
+    if settings.ai_provider == "gemini":
+        return _run_gemini(system, content, tool, max_tokens)
     import anthropic
 
     client = anthropic.Anthropic(api_key=settings.anthropic_key, timeout=settings.ai_timeout, max_retries=settings.ai_retries)
@@ -77,6 +91,109 @@ def _run_tool(system: str, content: list, tool: dict, max_tokens: int) -> dict:
         if block.type == "tool_use" and block.name == tool["name"]:
             return block.input
     raise AIError("Could not read the AI response. Please try again.")
+
+
+# ---- Google AI Studio (Gemini), plain REST so no extra dependency
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+
+
+def _gemini_parts(content: list) -> list:
+    parts = []
+    for b in content:
+        if b["type"] == "text":
+            parts.append({"text": b["text"]})
+        else:  # image or document block
+            src = b["source"]
+            parts.append({"inlineData": {"mimeType": src["media_type"], "data": src["data"]}})
+    return parts
+
+
+def _gemini_call(body: dict, timeout: float) -> dict:
+    import httpx
+
+    url = GEMINI_URL.format(model=settings.gemini_model)
+    headers = {"x-goog-api-key": settings.gemini_key, "content-type": "application/json"}
+    last = None
+    for attempt in range(settings.ai_retries + 1):
+        try:
+            r = httpx.post(url, headers=headers, json=body, timeout=timeout)
+        except httpx.TimeoutException as e:
+            last = ("Reading the test took too long. Try uploading fewer or smaller pages.", "Timeout")
+            log.warning("Gemini timeout: %s", e)
+        except httpx.HTTPError as e:
+            last = ("Could not reach the AI service. Please try again in a minute.", type(e).__name__)
+        else:
+            if r.status_code == 200:
+                return r.json()
+            detail = ""
+            try:
+                detail = r.json().get("error", {}).get("message", "")
+            except Exception:
+                pass
+            log.error("Gemini HTTP %s: %s", r.status_code, detail[:300])
+            code = f"Gemini {r.status_code}"
+            low = detail.lower()
+            if r.status_code == 429:
+                last = ("Lots of students are using Sudhaar right now. Please try again in a minute.", code)
+            elif r.status_code in (401, 403) or "api key" in low:
+                last = ("The AI service is not set up correctly on this server (API key rejected).", code)
+            elif r.status_code == 404:
+                last = ("The AI model configured on this server is unavailable.", code)
+            elif r.status_code == 400:
+                last = ("We couldn't process that file. Try a clearer photo or a smaller PDF.", code)
+            else:
+                last = ("The AI service is busy right now. Please try again in a minute.", code)
+            if r.status_code not in (429, 500, 502, 503, 504):
+                break
+        if attempt < settings.ai_retries:
+            time.sleep(4)
+    raise AIError(f"{last[0]} [{last[1]}]")
+
+
+def _run_gemini(system: str, content: list, tool: dict, max_tokens: int) -> dict:
+    body = {
+        "systemInstruction": {"parts": [{"text": system}]},
+        "contents": [{"role": "user", "parts": _gemini_parts(content)}],
+        "generationConfig": {
+            "responseMimeType": "application/json",
+            "responseJsonSchema": tool["input_schema"],
+            "temperature": 0.2,
+            "maxOutputTokens": max_tokens + 8000,  # headroom: thinking tokens count against this
+        },
+    }
+    data = _gemini_call(body, settings.ai_timeout)
+    cands = data.get("candidates") or []
+    if not cands:
+        raise AIError("The AI could not read that upload. Try a clearer photo. [Gemini empty]")
+    cand = cands[0]
+    if cand.get("finishReason") == "MAX_TOKENS":
+        raise AIError("That upload has too many questions to read in one go. Try fewer pages.")
+    text = "".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts", []))
+    try:
+        out = json.loads(text)
+    except ValueError:
+        raise AIError("Could not read the AI response. Please try again. [Gemini bad JSON]")
+    if not isinstance(out, dict):
+        raise AIError("Could not read the AI response. Please try again.")
+    return out
+
+
+def ping() -> None:
+    """One tiny real call, for /healthz?ai=1. Raises on any failure."""
+    if settings.ai_provider == "gemini":
+        import httpx
+
+        r = httpx.post(GEMINI_URL.format(model=settings.gemini_model),
+                       headers={"x-goog-api-key": settings.gemini_key}, timeout=20,
+                       json={"contents": [{"role": "user", "parts": [{"text": "hi"}]}],
+                             "generationConfig": {"maxOutputTokens": 50}})
+        if r.status_code != 200:
+            raise RuntimeError(f"Gemini {r.status_code}: {r.text[:200]}")
+        return
+    import anthropic
+
+    anthropic.Anthropic(api_key=settings.anthropic_key, timeout=20, max_retries=0).messages.create(
+        model=settings.ai_model, max_tokens=5, messages=[{"role": "user", "content": "hi"}])
 
 
 def _s(v, n=300) -> str:

@@ -23,6 +23,11 @@ class Settings:
     ai_mode = os.environ.get("AI_MODE", "")
     anthropic_key = os.environ.get("ANTHROPIC_API_KEY", "")
     ai_model = os.environ.get("AI_MODEL", "claude-sonnet-5-5")
+    # Google AI Studio (Gemini) is the alternative provider. It is used when only a Gemini key is set,
+    # or when AI_PROVIDER=gemini.
+    gemini_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
+    gemini_model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+    ai_provider = (os.environ.get("AI_PROVIDER") or ("gemini" if gemini_key and not anthropic_key else "anthropic")).lower()
 
     # Product limits
     daily_cap = int(os.environ.get("DAILY_REVIEW_CAP", "3"))  # revisit tasks shown per day

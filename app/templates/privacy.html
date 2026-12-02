@@ -9,7 +9,7 @@
 <div class="card"><h3>What we don't keep</h3>
   <p class="muted">The screenshots or PDFs you upload are sent to an AI service to be read and are not saved on our servers afterwards.</p></div>
 <div class="card"><h3>AI processing</h3>
-  <p class="muted">Your uploads and extracted question text are sent to Anthropic's Claude API to analyse mistakes and write notes. AI can be wrong, so check formulas and facts with NCERT or your teacher.</p></div>
+  <p class="muted">Your uploads and extracted question text are sent to {{ 'Google\'s Gemini API' if ai_provider == 'gemini' else 'Anthropic\'s Claude API' }} to analyse mistakes and write notes. AI can be wrong, so check formulas and facts with NCERT or your teacher.</p></div>
 <div class="card"><h3>Students under 18</h3>
   <p class="muted">If you are under 18, a parent or guardian's name and contact are collected at signup and they must agree to this page. We don't use your data for advertising or tracking.</p></div>
 <div class="card"><h3>Delete everything</h3>

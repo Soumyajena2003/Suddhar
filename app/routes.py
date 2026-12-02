@@ -24,7 +24,7 @@ from .security import EMAIL_RE, check_csrf, csrf_token, hash_password, verify_pa
 log = logging.getLogger(__name__)
 router = APIRouter()
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
-templates.env.globals.update(app_name=settings.app_name, CAUSES=ai.CAUSES, KIND_LABEL=scheduler.KIND_LABEL)
+templates.env.globals.update(app_name=settings.app_name, ai_provider=settings.ai_provider, CAUSES=ai.CAUSES, KIND_LABEL=scheduler.KIND_LABEL)
 
 
 class LoginRequired(Exception):
