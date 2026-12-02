@@ -1,0 +1,49 @@
+import os
+from zoneinfo import ZoneInfo
+
+
+def _db_url() -> str:
+    url = os.environ.get("DATABASE_URL", "sqlite:///./sudhaar.db")
+    if url.startswith("postgres://"):
+        url = url.replace("postgres://", "postgresql+psycopg2://", 1)
+    elif url.startswith("postgresql://"):
+        url = url.replace("postgresql://", "postgresql+psycopg2://", 1)
+    return url
+
+
+class Settings:
+    app_name = os.environ.get("APP_NAME", "Sudhaar")
+    env = os.environ.get("APP_ENV", "development")
+    secret_key = os.environ.get("SECRET_KEY", "dev-only-change-me")
+    database_url = _db_url()
+
+    # AI: set AI_MODE=mock for local dev without an API key.
+    ai_mode = os.environ.get("AI_MODE", "")
+    anthropic_key = os.environ.get("ANTHROPIC_API_KEY", "")
+    ai_model = os.environ.get("AI_MODEL", "claude-sonnet-5-5")
+
+    # Product limits
+    daily_cap = int(os.environ.get("DAILY_REVIEW_CAP", "3"))  # revisit tasks shown per day
+    uploads_per_day = int(os.environ.get("UPLOADS_PER_DAY", "5"))
+    max_files = 6
+    max_image_bytes = 5 * 1024 * 1024
+    max_pdf_bytes = 20 * 1024 * 1024
+
+    tz = ZoneInfo(os.environ.get("APP_TZ", "Asia/Kolkata"))
+
+    # Serverless hosting (Vercel sets VERCEL=1). There, work after the response can be cut off,
+    # request bodies are capped at ~4.5 MB, and connections should not be pooled.
+    on_vercel = bool(os.environ.get("VERCEL"))
+    max_total_upload_bytes = int(os.environ.get("MAX_UPLOAD_BYTES", 4_000_000 if on_vercel else 40_000_000))
+    ai_timeout = float(os.environ.get("AI_TIMEOUT", 110 if on_vercel else 180))
+    ai_retries = 1 if on_vercel else 2
+
+    @property
+    def is_prod(self) -> bool:
+        return self.env == "production"
+
+
+settings = Settings()
+
+if settings.is_prod and settings.secret_key == "dev-only-change-me":
+    raise RuntimeError("Set SECRET_KEY in production.")

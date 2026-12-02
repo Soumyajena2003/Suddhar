@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Privacy – {{ app_name }}{% endblock %}
+{% block content %}
+<h1 style="font-size:2rem">Privacy &amp; your data</h1>
+<p class="muted">Plain-language summary. Have a lawyer review this before a public launch, especially for students under 18.</p>
+
+<div class="card"><h3>What we keep</h3>
+  <p class="muted">Your name and email, a password hash, and the study data we extract from your tests: question text, your answers, the concept and likely reason, your practice results and revision schedule.</p></div>
+<div class="card"><h3>What we don't keep</h3>
+  <p class="muted">The screenshots or PDFs you upload are sent to an AI service to be read and are not saved on our servers afterwards.</p></div>
+<div class="card"><h3>AI processing</h3>
+  <p class="muted">Your uploads and extracted question text are sent to Anthropic's Claude API to analyse mistakes and write notes. AI can be wrong, so check formulas and facts with NCERT or your teacher.</p></div>
+<div class="card"><h3>Students under 18</h3>
+  <p class="muted">If you are under 18, a parent or guardian's name and contact are collected at signup and they must agree to this page. We don't use your data for advertising or tracking.</p></div>
+<div class="card"><h3>Delete everything</h3>
+  <p class="muted">You can delete your account and all your data at any time.</p>
+  {% if user %}
+  <form method="post" action="/account/delete">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label for="confirm">Type DELETE to confirm</label>
+    <input id="confirm" name="confirm" type="text" autocomplete="off" style="max-width:260px">
+    <button class="btn danger" type="submit" style="margin-top:12px">Delete my account</button>
+  </form>
+  {% else %}<p class="small muted">Log in to delete your account.</p>{% endif %}
+</div>
+{% endblock %}

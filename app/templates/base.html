@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ app_name }} – NEET Mistake Notebook{% endblock %}</title>
+<meta name="description" content="Upload your NEET test result. Find out why you lost marks, fix it, and revise it again on day 7, 14 and 21.">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">{{ app_name }}</a>
+  <nav aria-label="Main">
+    {% if user %}
+      <a href="/today">Today</a>
+      <a href="/upload">Upload test</a>
+      <a href="/notebook">Notebook</a>
+      <form method="post" action="/logout" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="linkbtn" type="submit">Log out</button>
+      </form>
+    {% else %}
+      <a href="/login">Log in</a>
+      <a class="btn small" href="/signup">Get started</a>
+    {% endif %}
+  </nav>
+</header>
+<main class="wrap">
+  {% if msg %}<div class="flash" role="status">{{ msg }}</div>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+<footer>
+  <a href="/privacy">Privacy &amp; your data</a> · {{ app_name }} uses AI. It can make mistakes: check formulas and facts against your NCERT or teacher.
+</footer>
+</body>
+</html>

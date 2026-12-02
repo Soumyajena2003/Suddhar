@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Reading your test – {{ app_name }}{% endblock %}
+{% block content %}
+{% if test.status == 'failed' %}
+  <div class="card">
+    <h2>We couldn't read that test</h2>
+    <p class="muted">{{ test.error or 'Something went wrong.' }}</p>
+    <a class="btn" href="/upload">Upload again</a>
+  </div>
+{% else %}
+  <div class="card" id="wait">
+    <h2>Reading your test…</h2>
+    <p class="muted">This usually takes under a minute. You can leave this page open.</p>
+  </div>
+  <script>
+    (function(){
+      var tries = 0;
+      function poll(){
+        tries++;
+        fetch('/tests/{{ test.id }}/status', {credentials:'same-origin'})
+          .then(function(r){return r.json()})
+          .then(function(d){ if(d.status !== 'processing'){ location.reload(); } else if(tries < 120){ setTimeout(poll, 3000); } })
+          .catch(function(){ if(tries < 120){ setTimeout(poll, 5000); } });
+      }
+      setTimeout(poll, 2500);
+    })();
+  </script>
+{% endif %}
+{% endblock %}

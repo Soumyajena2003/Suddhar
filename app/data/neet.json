@@ -1,0 +1,39 @@
+{
+  "exam": "NEET",
+  "note": "Unit/chapter groupings used to tag mistakes. Edit freely; re-check against the latest official NEET UG syllabus before launch.",
+  "subjects": {
+    "Physics": [
+      "Physics and Measurement",
+      "Kinematics",
+      "Laws of Motion",
+      "Work, Energy and Power",
+      "Rotational Motion",
+      "Gravitation",
+      "Properties of Solids and Liquids",
+      "Thermodynamics",
+      "Kinetic Theory of Gases",
+      "Oscillations and Waves",
+      "Electrostatics",
+      "Current Electricity",
+      "Magnetic Effects of Current and Magnetism",
+      "Electromagnetic Induction and Alternating Currents",
+      "Electromagnetic Waves",
+      "Optics",
+      "Dual Nature of Matter and Radiation",
+      "Atoms and Nuclei",
+      "Electronic Devices"
+    ],
+    "Biology": [
+      "Diversity in the Living World",
+      "Structural Organisation in Animals and Plants",
+      "Cell Structure and Function",
+      "Plant Physiology",
+      "Human Physiology",
+      "Reproduction",
+      "Genetics and Evolution",
+      "Biology and Human Welfare",
+      "Biotechnology and Its Applications",
+      "Ecology and Environment"
+    ]
+  }
+}

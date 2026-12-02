@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Result – {{ app_name }}{% endblock %}
+{% block content %}
+<span class="pill {{ '' if result.passed else 'amber' }}">{{ KIND_LABEL[review.kind] }}</span>
+<h1 style="font-size:2rem;margin-top:10px">{{ result.score }} / {{ result.total }}</h1>
+<p>
+  {% if result.passed %}
+    {% if review.kind == 'd21' %}<b>{{ topic.concept }} is now mastered.</b> It will show up in your notebook as done.
+    {% elif nxt %}<b>Nice.</b> Next check for this concept: {{ nxt.due_date.strftime('%d %b') }}.
+    {% else %}<b>Nice work.</b>{% endif %}
+  {% else %}
+    <b>Not there yet, and that's useful to know.</b> We'll bring this back in 3 days for a quick retry. It's marked as shaky until then.
+  {% endif %}
+</p>
+
+{% for d in result.details %}
+<div class="card q">
+  <b>{{ loop.index }}. {{ d.q }}</b>
+  {% for opt in d.options %}
+    {% set idx = loop.index0 %}
+    <div class="opt {{ 'ok' if idx==d.answer else ('bad' if idx==d.picked else '') }}">
+      <span>{{ 'ABCD'[idx] }}. {{ opt }}
+      {% if idx==d.answer %} ✓{% elif idx==d.picked %} (your answer){% endif %}</span>
+    </div>
+  {% endfor %}
+  {% if d.picked is none %}<p class="small muted">You skipped this one.</p>{% endif %}
+  {% if d.explanation %}<p class="small" style="margin:8px 0 0">{{ d.explanation }}</p>{% endif %}
+</div>
+{% endfor %}
+
+<div class="row">
+  <a class="btn" href="/today">Back to today</a>
+  <form method="post" action="/revisit/{{ review.id }}/flag" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="linkbtn small" type="submit">Flag a wrong question</button>
+  </form>
+</div>
+{% endblock %}

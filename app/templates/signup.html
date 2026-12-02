@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Create account – {{ app_name }}{% endblock %}
+{% block content %}
+<div class="form">
+<h1 style="font-size:2rem">Create your account</h1>
+{% if errors %}<div class="err" role="alert"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+<form method="post" action="/signup">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label for="name">Your name</label>
+  <input id="name" name="name" type="text" autocomplete="given-name" value="{{ form.get('name','') }}">
+  <label for="email">Email</label>
+  <input id="email" name="email" type="email" autocomplete="email" required value="{{ form.get('email','') }}">
+  <label for="password">Password (8+ characters)</label>
+  <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" required>
+
+  <label>Are you 18 or older?</label>
+  <label class="check"><input type="radio" name="age_group" value="adult" {{ 'checked' if form.get('age_group')=='adult' }} required> Yes, I'm 18 or older</label>
+  <label class="check"><input type="radio" name="age_group" value="minor" {{ 'checked' if form.get('age_group')=='minor' }}> No, I'm under 18 (parent or guardian consent needed)</label>
+
+  <div id="guardian" class="card tight" style="margin-top:8px">
+    <p class="small muted">Only for students under 18:</p>
+    <label for="gn">Parent or guardian's name</label>
+    <input id="gn" name="guardian_name" type="text" value="{{ form.get('guardian_name','') }}">
+    <label for="gc">Their phone or email</label>
+    <input id="gc" name="guardian_contact" type="text" value="{{ form.get('guardian_contact','') }}">
+  </div>
+
+  <label class="check"><input type="checkbox" name="agree" value="1" required> <span>I have read the <a href="/privacy" target="_blank" rel="noopener">privacy page</a> and agree. If I'm under 18, my parent or guardian has read it and agrees too.</span></label>
+  <button class="btn" type="submit" style="margin-top:8px">Create account</button>
+  <p class="small muted" style="margin-top:14px">Already have an account? <a href="/login">Log in</a></p>
+</form>
+</div>
+{% endblock %}

@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero">
+  <span class="pill">For NEET Physics &amp; Biology</span>
+  <h1 style="margin-top:14px">Stop losing marks to the<br>same mistakes.</h1>
+  <p class="lead">Upload a test result. {{ app_name }} finds <em>why</em> you lost each mark, helps you fix it in 15 minutes, and brings it back on day 7, 14 and 21 so it actually sticks.</p>
+  <div class="cta">
+    {% if user %}
+      <a class="btn" href="/today">Go to today's tasks</a>
+      <a class="btn ghost" href="/upload">Upload a test</a>
+    {% else %}
+      <a class="btn" href="/signup">Upload your first test</a>
+      <a class="btn ghost" href="/login">I already have an account</a>
+    {% endif %}
+  </div>
+</section>
+
+<section class="block">
+  <h2>Why scores get stuck</h2>
+  <div class="grid g3">
+    <div class="card"><h3>You see a score, not a reason</h3><p class="muted">Rank and marks don't tell you if it was a concept gap, a formula slip or a misread question.</p></div>
+    <div class="card"><h3>Same mistakes, next test</h3><p class="muted">Without a plan to fix them, the same concepts cost marks again and again.</p></div>
+    <div class="card"><h3>You forget what you fixed</h3><p class="muted">A concept you revised once is gone in a few weeks unless it comes back at the right time.</p></div>
+  </div>
+</section>
+
+<section class="block">
+  <h2>How it works</h2>
+  <div class="grid g3 steps">
+    <div class="card step"><h3>Upload</h3><p class="muted">Screenshots or a PDF of your test result page. Any test series, any app. Works from your phone.</p></div>
+    <div class="card step"><h3>Find the cause</h3><p class="muted">Every wrong or skipped question is tagged with its chapter, concept and likely reason. You can correct the reason in one tap.</p></div>
+    <div class="card step"><h3>Fix and revisit</h3><p class="muted">A short note and 3 practice questions today. Then quick checks on day 7, 14 and 21.</p></div>
+  </div>
+  <div class="timeline" aria-label="Revision schedule">
+    <div><b>Day 0</b>Learn &amp; fix</div><div><b>Day 7</b>Recall check</div><div><b>Day 14</b>Recall check</div><div><b>Day 21</b>Final check</div>
+  </div>
+  <p class="muted small">Never more than {{ 3 }} short tasks a day, so it never turns into another backlog.</p>
+</section>
+
+<section class="block">
+  <div class="grid g2">
+    <div class="card">
+      <h3>Your monthly Mistake Notebook</h3>
+      <p class="muted">At the end of each month, download a PDF built from <em>your</em> mistakes: repeat offenders, key points, formulas you keep forgetting, and what is still shaky.</p>
+    </div>
+    <div class="card">
+      <h3>Built for how you study</h3>
+      <ul class="muted" style="margin:0;padding-left:20px">
+        <li>Works on any phone, no app to install</li>
+        <li>Physics and Biology first, Chemistry coming</li>
+        <li>Your uploaded files are not stored after reading</li>
+        <li>Delete your account and data any time</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="block">
+  <h2>Questions</h2>
+  <details><summary>Which tests does it work with?</summary><p class="muted">Any test whose result page shows your answers: screenshot it or save it as a PDF. If the correct answers or solutions are visible, the diagnosis is sharper.</p></details>
+  <details><summary>How does it know why I got a question wrong?</summary><p class="muted">It reads the question, your answer and the correct answer and makes its best guess, marked with a confidence level. If it is wrong, change the reason in one tap. That is a guess, not a verdict.</p></details>
+  <details><summary>Can the AI be wrong?</summary><p class="muted">Yes. Notes and practice questions are AI-generated. Check formulas and facts against NCERT or your teacher, and flag any question that looks wrong.</p></details>
+  <details><summary>I'm under 18. Can I use this?</summary><p class="muted">Yes, with a parent or guardian's consent at signup. See the <a href="/privacy">privacy page</a>.</p></details>
+</section>
+{% endblock %}

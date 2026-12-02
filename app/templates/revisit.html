@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ topic.concept }} – {{ app_name }}{% endblock %}
+{% block content %}
+<span class="pill">{{ KIND_LABEL[review.kind] }}</span>
+<h1 style="font-size:2rem;margin-top:10px">{{ topic.concept }}</h1>
+<p class="muted">{{ topic.subject }} · {{ topic.chapter }}</p>
+
+{% macro notes() %}
+  <div class="note-box">
+    <b>Key points</b>
+    <ul>{% for p in pack.key_points %}<li>{{ p }}</li>{% endfor %}</ul>
+    {% for f in pack.formulas %}<code class="f">{{ f }}</code>{% endfor %}
+    {% if pack.tip %}<p style="margin:10px 0 0"><b>Tip:</b> {{ pack.tip }}</p>{% endif %}
+  </div>
+{% endmacro %}
+
+{% if review.kind in ('fix', 'retry') %}
+  {{ notes() }}
+{% else %}
+  <p class="muted">Try the questions first. Open the notes only if you get stuck.</p>
+  <details><summary>Show notes</summary>{{ notes() }}</details>
+{% endif %}
+
+<form method="post" action="/revisit/{{ review.id }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% for q in quiz %}
+  {% set i = loop.index0 %}
+  <fieldset class="q" style="border:0;padding:0;margin:0 0 18px">
+    <legend style="font-weight:600;padding:0">{{ loop.index }}. {{ q.q }}</legend>
+    {% for opt in q.options %}
+      <label class="opt"><input type="radio" name="q{{ i }}" value="{{ loop.index0 }}"><span>{{ 'ABCD'[loop.index0] }}. {{ opt }}</span></label>
+    {% endfor %}
+  </fieldset>
+  {% endfor %}
+  <button class="btn" type="submit">Check my answers</button>
+</form>
+<p class="small muted" style="margin-top:14px">Practice questions are AI-generated. If one looks wrong, you can flag it after checking.</p>
+{% endblock %}

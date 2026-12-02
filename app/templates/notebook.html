@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Notebook – {{ app_name }}{% endblock %}
+{% block content %}
+<h1 style="font-size:2rem">Your Mistake Notebook</h1>
+
+<h2>Monthly PDF</h2>
+{% if months %}
+  <p class="muted">Built from your own mistakes: repeat offenders, key points, formulas and what's still shaky. Download it any time; it updates as you learn.</p>
+  {% for m in months %}
+  <div class="card row">
+    <div><b>{{ m.label }}</b><div class="muted small">{{ m.n }} mistake{{ '' if m.n==1 else 's' }} tracked</div></div>
+    <a class="btn small" href="/notebook/{{ m.key }}.pdf" target="_blank" rel="noopener">Open PDF</a>
+  </div>
+  {% endfor %}
+{% else %}
+  <div class="card"><p style="margin:0 0 12px">Nothing here yet. Upload a test and your first notebook starts building.</p><a class="btn" href="/upload">Upload a test</a></div>
+{% endif %}
+
+<h2 style="margin-top:28px">Your concepts</h2>
+{% set labels = {'shaky': ['Still shaky', 'amber'], 'learning': ['In progress', ''], 'mastered': ['Mastered', 'grey']} %}
+{% for key in ['shaky', 'learning', 'mastered'] %}
+  {% if groups[key] %}
+  <h3 style="margin-top:18px"><span class="pill {{ labels[key][1] }}">{{ labels[key][0] }}</span> {{ groups[key]|length }}</h3>
+  <div class="card tight">
+    {% for t in groups[key] %}
+      <div class="mist"><b>{{ t.concept }}</b> <span class="muted small">· {{ t.subject }} · {{ t.chapter }}{% if t.repeat_count %} · slipped again ×{{ t.repeat_count }}{% endif %}</span></div>
+    {% endfor %}
+  </div>
+  {% endif %}
+{% endfor %}
+{% endblock %}

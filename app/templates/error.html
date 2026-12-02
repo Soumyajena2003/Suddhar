@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} – {{ app_name }}{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>{{ title }}</h2>
+  <p class="muted">{{ message }}</p>
+  <a class="btn" href="/today">Back to today</a>
+</div>
+{% endblock %}

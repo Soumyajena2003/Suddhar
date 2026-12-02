@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Your tests – {{ app_name }}{% endblock %}
+{% block content %}
+<h1 style="font-size:2rem">Your tests</h1>
+{% for t in tests %}
+  <a href="/tests/{{ t.id }}" style="text-decoration:none;color:inherit">
+    <div class="card row">
+      <div><b>{{ t.title or ('Test #' ~ t.id) }}</b><div class="muted small">{{ t.created_at.strftime('%d %b %Y') }}</div></div>
+      <span class="pill {{ 'red' if t.status=='failed' else ('grey' if t.status=='processing' else '') }}">
+        {% if t.status=='done' %}{{ t.n_mistakes }} mistakes{% elif t.status=='failed' %}failed{% else %}reading…{% endif %}
+      </span>
+    </div>
+  </a>
+{% else %}
+  <div class="card"><p style="margin:0 0 12px">No tests yet.</p><a class="btn" href="/upload">Upload a test</a></div>
+{% endfor %}
+{% endblock %}

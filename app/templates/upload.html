@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Upload a test – {{ app_name }}{% endblock %}
+{% block content %}
+<div class="form">
+<h1 style="font-size:2rem">Upload a test result</h1>
+<p class="muted">Screenshots of your result page (with your answers) or a PDF. Up to {{ max_files }} files. We read them and then discard them.</p>
+{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+<div class="err" id="clienterr" role="alert" hidden></div>
+<form method="post" action="/upload" enctype="multipart/form-data" id="upform">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label for="title">Test name (optional)</label>
+  <input id="title" name="title" type="text" maxlength="200" placeholder="e.g. Allen Test 4, NTA Abhyas">
+  <label for="files">Result screenshots or PDF</label>
+  <input id="files" name="files" type="file" accept="image/png,image/jpeg,image/webp,application/pdf" multiple required>
+  <p class="small muted" style="margin-top:8px">Tip: include the pages that show each question, your answer and the correct answer. Physics and Biology are analysed for now; Chemistry is skipped.</p>
+  <button class="btn" type="submit" id="upbtn" style="margin-top:12px">Analyse my mistakes</button>
+  <p class="small muted" id="upwait" hidden style="margin-top:12px">Reading your test… this can take up to a minute. Please keep this page open.</p>
+</form>
+</div>
+<script>
+(function () {
+  var form = document.getElementById('upform'), input = document.getElementById('files');
+  var errBox = document.getElementById('clienterr'), btn = document.getElementById('upbtn');
+  var MAX_TOTAL = 4000000, busy = false;
+
+  function showErr(msg) { errBox.textContent = msg; errBox.hidden = false; window.scrollTo(0, 0); }
+
+  // Shrink screenshots in the browser: smaller upload, faster analysis, fits host size limits.
+  function shrink(file) {
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return Promise.resolve(file);
+    return createImageBitmap(file).then(function (bmp) {
+      var scale = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
+      var c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      return new Promise(function (res) {
+        c.toBlob(function (b) {
+          if (!b || b.size >= file.size) return res(file);
+          res(new File([b], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }));
+        }, 'image/jpeg', 0.85);
+      });
+    }).catch(function () { return file; });
+  }
+
+  form.addEventListener('submit', function (e) {
+    if (busy) { e.preventDefault(); return; }
+    if (!input.files.length || !window.createImageBitmap || !window.DataTransfer) return; // fall back to plain upload
+    e.preventDefault();
+    errBox.hidden = true; busy = true; btn.disabled = true; btn.textContent = 'Preparing…';
+    Promise.all(Array.prototype.map.call(input.files, shrink)).then(function (files) {
+      var total = files.reduce(function (s, f) { return s + f.size; }, 0);
+      if (total > MAX_TOTAL) {
+        busy = false; btn.disabled = false; btn.textContent = 'Analyse my mistakes';
+        return showErr('Your files are too large (' + (total / 1e6).toFixed(1) + ' MB, limit 4 MB). Upload fewer pages, or screenshots instead of a PDF.');
+      }
+      var dt = new DataTransfer();
+      files.forEach(function (f) { dt.items.add(f); });
+      input.files = dt.files;
+      btn.textContent = 'Analysing…';
+      document.getElementById('upwait').hidden = false;
+      form.submit();
+    });
+  });
+})();
+</script>
+{% endblock %}

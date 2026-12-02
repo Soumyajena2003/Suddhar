@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Today – {{ app_name }}{% endblock %}
+{% block content %}
+<h1 style="font-size:2rem">{% if user.name %}Hi {{ user.name }}{% else %}Today{% endif %}</h1>
+
+<div class="grid g4" style="margin-bottom:18px">
+  <div class="card tight stat"><b>{{ stats.mistakes }}</b><span>mistakes tracked</span></div>
+  <div class="card tight stat"><b>{{ stats.repeat }}</b><span>concepts slipped on again</span></div>
+  <div class="card tight stat"><b>{{ stats.shaky }}</b><span>still shaky</span></div>
+  <div class="card tight stat"><b>{{ stats.mastered }}</b><span>mastered</span></div>
+</div>
+
+<h2>Your tasks today</h2>
+{% if shown %}
+  <p class="muted small">About {{ shown|length * 5 }} minutes. One at a time is fine.</p>
+  {% for r, t in shown %}
+  <div class="card row">
+    <div>
+      <span class="pill {{ 'grey' if r.kind!='fix' else '' }}">{{ KIND_LABEL[r.kind] }}</span>
+      {% if t.repeat_count %}<span class="pill amber">slipped again</span>{% endif %}
+      <h3 style="margin:8px 0 2px">{{ t.concept }}</h3>
+      <div class="muted small">{{ t.subject }} · {{ t.chapter }}</div>
+    </div>
+    <a class="btn" href="/revisit/{{ r.id }}">Start</a>
+  </div>
+  {% endfor %}
+  {% if waiting %}<p class="muted small">{{ waiting }} more {{ 'task is' if waiting==1 else 'tasks are' }} waiting. We keep days light, so they roll into the next days automatically.</p>{% endif %}
+{% else %}
+  <div class="card">
+    {% if last_test %}
+      <p style="margin:0"><b>You're clear for today.</b>
+      {% if upcoming %}Next check: {{ upcoming.due_date.strftime('%d %b') }}.{% endif %}</p>
+    {% else %}
+      <p style="margin:0 0 12px"><b>No tasks yet.</b> Upload a test result and we'll build your first plan.</p>
+      <a class="btn" href="/upload">Upload a test</a>
+    {% endif %}
+  </div>
+{% endif %}
+
+{% if last_test %}
+<div class="row" style="margin-top:22px">
+  <a class="btn ghost" href="/upload">Upload another test</a>
+  <a href="/tests">All tests</a>
+</div>
+{% endif %}
+{% endblock %}

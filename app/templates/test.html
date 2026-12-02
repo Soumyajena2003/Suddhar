@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}{{ test.title or 'Test result' }} – {{ app_name }}{% endblock %}
+{% block content %}
+<h1 style="font-size:2rem">{{ test.title or 'Your test' }}</h1>
+
+{% if total == 0 %}
+  <div class="card">
+    <p><b>We didn't find any wrong or skipped Physics/Biology questions.</b></p>
+    {% if test.note %}<p class="muted">{{ test.note }}</p>{% endif %}
+    <p class="muted">If you expected some, upload the pages that show your answers and the correct answers.</p>
+    <a class="btn" href="/upload">Upload again</a>
+  </div>
+{% else %}
+  <p class="muted">{{ total }} mistake{{ '' if total==1 else 's' }} found{% if test.other_subject_count %} (plus {{ test.other_subject_count }} Chemistry, not analysed yet){% endif %}.</p>
+  {% if test.note %}<div class="card tight small muted">{{ test.note }}</div>{% endif %}
+
+  <div class="card">
+    <h3>Why you lost marks</h3>
+    {% for key, n in causes|dictsort(by='value')|reverse %}
+      <div class="row small"><span>{{ CAUSES.get(key, key) }}</span><b>{{ n }}</b></div>
+      <div class="bar"><i style="width:{{ (n / total * 100)|round|int }}%"></i></div>
+    {% endfor %}
+    <p class="small muted" style="margin:0">These are best guesses. If one looks wrong, change it below.</p>
+  </div>
+
+  <h2>Fix these first</h2>
+  <div class="grid">
+  {% for g in groups[:3] %}
+    <div class="card row">
+      <div>
+        <h3 style="margin:0 0 2px">{{ g.topic.concept }}</h3>
+        <div class="muted small">{{ g.topic.subject }} · {{ g.topic.chapter }} · {{ g.mistakes|length }} question{{ '' if g.mistakes|length==1 else 's' }}
+          {% if g.topic.repeat_count %}· <span class="pill amber">slipped again</span>{% endif %}</div>
+      </div>
+      {% if fix_ids.get(g.topic.id) %}<a class="btn" href="/revisit/{{ fix_ids[g.topic.id] }}">Fix in 15 min</a>{% endif %}
+    </div>
+  {% endfor %}
+  </div>
+  <p class="small muted">Your Day 7, 14 and 21 checks for every concept are scheduled. See them on <a href="/today">Today</a>.</p>
+
+  <h2 style="margin-top:28px">All mistakes</h2>
+  {% for g in groups %}
+  <div class="card">
+    <div class="row"><h3 style="margin:0">{{ g.topic.concept }}</h3><span class="muted small">{{ g.topic.chapter }}</span></div>
+    {% for m in g.mistakes %}
+    <div class="mist">
+      <div class="small muted">Q{{ m.question_no or '?' }}{% if m.skipped %} · skipped{% endif %}{% if m.confidence=='low' %} · <span class="pill grey">unsure read</span>{% endif %}</div>
+      <div>{{ m.question_text[:260] }}{% if m.question_text|length > 260 %}…{% endif %}</div>
+      <div class="small muted">You: {{ m.her_answer or '—' }} · Correct: {{ m.correct_answer or '—' }}</div>
+      {% if m.likely_reason %}<div class="small">Likely reason: {{ m.likely_reason }}</div>{% endif %}
+      <form method="post" action="/mistakes/{{ m.id }}/cause">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label class="small" for="c{{ m.id }}" style="margin:0;font-weight:500">Why did it happen?</label>
+        <select id="c{{ m.id }}" name="cause">
+          {% for key, label in CAUSES.items() %}<option value="{{ key }}" {{ 'selected' if key==m.effective_cause }}>{{ label }}</option>{% endfor %}
+        </select>
+        <button class="btn ghost small" type="submit">Save</button>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+{% endif %}
+{% endblock %}
