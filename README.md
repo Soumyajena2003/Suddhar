@@ -4,7 +4,7 @@ Upload a NEET test result → AI finds *why* each mark was lost (chapter, concep
 
 Web app, mobile-first. FastAPI + Postgres. AI via the Anthropic API (Claude, with vision/PDF reading).
 WhatsApp is **not** included yet; reminders live in the app (the "Today" page).
-
+.....
 ## What's in v1
 
 | Feature | Where |
