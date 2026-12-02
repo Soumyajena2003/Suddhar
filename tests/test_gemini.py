@@ -59,3 +59,17 @@ def test_gemini_truncated_output(gemini, monkeypatch):
     monkeypatch.setattr(httpx, "post", lambda *a, **k: FakeResp(200, {"candidates": [{"finishReason": "MAX_TOKENS", "content": {"parts": []}}]}))
     with pytest.raises(ai.AIError):
         ai._run_tool("s", [{"type": "text", "text": "t"}], ai.ANALYZE_TOOL, 100)
+
+
+def test_google_key_in_anthropic_var_routes_to_gemini(monkeypatch):
+    import importlib
+    from app import config
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "AIzaFAKEKEY")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("AI_PROVIDER", raising=False)
+    try:
+        s = importlib.reload(config).settings
+        assert s.ai_provider == "gemini" and s.gemini_key == "AIzaFAKEKEY" and s.anthropic_key == ""
+    finally:
+        monkeypatch.undo()
+        importlib.reload(config)

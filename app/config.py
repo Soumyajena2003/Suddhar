@@ -27,6 +27,9 @@ class Settings:
     # or when AI_PROVIDER=gemini.
     gemini_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
     gemini_model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+    # Forgiving setup: a Google key (starts with "AIza") pasted into ANTHROPIC_API_KEY is treated as a Gemini key.
+    if anthropic_key.startswith("AIza"):
+        gemini_key, anthropic_key = gemini_key or anthropic_key, ""
     ai_provider = (os.environ.get("AI_PROVIDER") or ("gemini" if gemini_key and not anthropic_key else "anthropic")).lower()
 
     # Product limits
