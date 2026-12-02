@@ -3,7 +3,9 @@ from zoneinfo import ZoneInfo
 
 
 def _db_url() -> str:
-    url = os.environ.get("DATABASE_URL", "sqlite:///./sudhaar.db")
+    # Vercel's Postgres/Neon integration may name the variable POSTGRES_URL instead of DATABASE_URL.
+    url = (os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL")
+           or os.environ.get("POSTGRES_URL_NON_POOLING") or "sqlite:///./sudhaar.db")
     if url.startswith("postgres://"):
         url = url.replace("postgres://", "postgresql+psycopg2://", 1)
     elif url.startswith("postgresql://"):
