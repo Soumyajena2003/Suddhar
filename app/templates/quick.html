@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Quick add a question – {{ app_name }}{% endblock %}
+{% block content %}
+<div class="form">
+<h1 style="font-size:2rem">Quick add a question</h1>
+<p class="muted">Got one wrong in a DPP, a previous-year paper or your book? Add it here. We find the concept, show you the fix, and bring it back on day 7, 14 and 21, just like a test.</p>
+{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+<div class="err" id="clienterr" role="alert" hidden></div>
+<form method="post" action="/quick" enctype="multipart/form-data" id="qform">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label for="files">Photo of the question (optional)</label>
+  <input id="files" name="files" type="file" accept="image/png,image/jpeg,image/webp" multiple>
+  <label for="question_text">Or type it</label>
+  <textarea id="question_text" name="question_text" rows="4" maxlength="1500" placeholder="Paste or type the question and options">{{ form.question_text }}</textarea>
+  <label for="note">What happened? (optional)</label>
+  <input id="note" name="note" type="text" maxlength="600" value="{{ form.note }}" placeholder="e.g. I picked B, the answer is C. I forgot the formula.">
+  <p class="small muted" style="margin-top:8px">The more you tell us, the better we can name the real reason. Photos are read and discarded.</p>
+  <button class="btn" type="submit" id="qbtn" style="margin-top:12px">Add this question</button>
+  <p class="small muted" id="qwait" hidden style="margin-top:12px">Reading your question…</p>
+</form>
+</div>
+<script src="/static/shrink.js"></script>
+<script>
+attachShrink({
+  form: document.getElementById('qform'), input: document.getElementById('files'),
+  errBox: document.getElementById('clienterr'), btn: document.getElementById('qbtn'),
+  wait: document.getElementById('qwait'), idleText: 'Add this question',
+  tooBig: 'Try a closer photo of just the question.'
+});
+</script>
+{% endblock %}

@@ -5,7 +5,7 @@
 {% for t in tests %}
   <a href="/tests/{{ t.id }}" style="text-decoration:none;color:inherit">
     <div class="card row">
-      <div><b>{{ t.title or ('Test #' ~ t.id) }}</b><div class="muted small">{{ t.created_at.strftime('%d %b %Y') }}</div></div>
+      <div><b>{{ t.title or ('Test #' ~ t.id) }}</b>{% if t.kind == 'quick' %} <span class="pill grey">Quick add</span>{% endif %}<div class="muted small">{{ t.created_at.strftime('%d %b %Y') }}</div></div>
       <span class="pill {{ 'red' if t.status=='failed' else ('grey' if t.status=='processing' else '') }}">
         {% if t.status=='done' %}{{ t.n_mistakes }} mistakes{% elif t.status=='failed' %}failed{% else %}reading…{% endif %}
       </span>

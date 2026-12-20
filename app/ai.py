@@ -213,12 +213,11 @@ def _s(v, n=300) -> str:
 # ---------------------------------------------------------------- 1. read a test
 ANALYZE_TOOL = {
     "name": "record_mistakes",
-    "description": "Record every NEET Physics or Biology question the student got wrong or skipped.",
+    "description": "Record every NEET Physics, Chemistry or Biology question the student got wrong or skipped.",
     "input_schema": {
         "type": "object",
         "properties": {
             "test_title": {"type": "string", "description": "Short name of the test if visible, else ''."},
-            "other_subject_count": {"type": "integer", "description": "Wrong/skipped Chemistry questions seen (not recorded)."},
             "unreadable_note": {"type": "string", "description": "Anything you could not read, else ''."},
             "mistakes": {
                 "type": "array",
@@ -227,7 +226,7 @@ ANALYZE_TOOL = {
                     "properties": {
                         "question_no": {"type": "string"},
                         "question_text": {"type": "string", "description": "As written, plain text. Include options if visible."},
-                        "subject": {"type": "string", "enum": ["Physics", "Biology"]},
+                        "subject": {"type": "string", "enum": list(SUBJECTS)},
                         "chapter": {"type": "string", "enum": [c for cs in SUBJECTS.values() for c in cs]},
                         "concept": {"type": "string", "description": "Specific concept, 2-6 words, e.g. 'Moment of inertia of a ring'."},
                         "her_answer": {"type": "string", "description": "Her chosen option/answer, '' if skipped or not visible."},
@@ -247,11 +246,17 @@ ANALYZE_TOOL = {
 
 ANALYZE_SYSTEM = f"""You help a NEET aspirant understand why she lost marks. You are given screenshots or a PDF of a test result page showing her answers.
 
-Record ONLY Physics and Biology questions she got wrong or skipped. Never invent a question: use only what is visible. If her answer or the correct answer is not visible, leave it empty. If text is partly unreadable, record what you can and set confidence to low. Count wrong/skipped Chemistry questions in other_subject_count but do not record them.
+Record every Physics, Chemistry and Biology question she got wrong or skipped. Never invent a question: use only what is visible. If her answer or the correct answer is not visible, leave it empty. If text is partly unreadable, record what you can and set confidence to low.
 
 For each mistake pick the closest chapter from the allowed list and a SPECIFIC concept name. Reuse an existing concept name (given below) when the question tests the same concept.
 
-Pick the most likely cause. You usually cannot see timing, so use time_pressure only when timing or an unattempted tail of the paper is visible. Use guess only when the evidence suggests it. Be honest about uncertainty through the confidence field. Biology errors are mostly factual_recall or concept_gap.
+Pick the most likely cause. You usually cannot see timing, so use time_pressure only when timing or an unattempted tail of the paper is visible. Use guess only when the evidence suggests it. Be honest about uncertainty through the confidence field. Biology errors are mostly factual_recall or concept_gap. In Chemistry, name reactions and exceptions are usually factual_recall, while numericals are usually calculation_slip or formula_forgotten.
+
+{PLAIN_TEXT_RULE}"""
+
+QUICK_SYSTEM = f"""You help a NEET aspirant learn from one practice question she got wrong or did not understand. It comes from a DPP, a previous-year paper, a book or a class test. She gives you a photo and/or typed text, and maybe a note about what happened.
+
+Record the question (or up to 3 separate questions if the photo clearly shows several). The student chose to add it, so record it even when you cannot see her answer. Put what she says she marked in her_answer. Fill correct_answer only when it is shown in the image or her text, or you are certain of it; otherwise leave it empty. Pick the closest chapter from the allowed list and a SPECIFIC concept name, reusing an existing concept name (given below) when it tests the same concept. Judge the cause from her note; if she gives none, pick the most likely cause and say you are unsure through confidence.
 
 {PLAIN_TEXT_RULE}"""
 
@@ -263,15 +268,24 @@ def _file_block(media_type: str, data: bytes) -> dict:
     return {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": b64}}
 
 
-def analyze_test(files: list[tuple[str, bytes]], known_concepts: dict[str, list[str]]) -> dict:
-    """files: [(media_type, bytes)]. known_concepts: {chapter: [concept names she already has]}."""
+def analyze_test(files: list[tuple[str, bytes]], known_concepts: dict[str, list[str]],
+                 mode: str = "test", note: str = "") -> dict:
+    """files: [(media_type, bytes)]. known_concepts: {chapter: [concept names she already has]}.
+    mode "quick" reads one practice question she added by hand; `note` is her own words about it."""
+    quick = mode == "quick"
     if settings.ai_mode == "mock":
-        return _mock_analyze()
+        return _mock_analyze(quick, note)
     known = "\n".join(f"- {ch}: {', '.join(cs[:15])}" for ch, cs in known_concepts.items() if cs) or "(none yet)"
     content = [_file_block(mt, data) for mt, data in files]
-    content.append({"type": "text", "text": f"Existing concept names for this student:\n{known}\n\nRecord her mistakes."})
-    raw = _run_tool(ANALYZE_SYSTEM, content, ANALYZE_TOOL, max_tokens=16000)
-    return _clean_analysis(raw)
+    ask = "Record her question." if quick else "Record her mistakes."
+    extra = f"\n\nHer note:\n{note[:1500]}" if note.strip() else ""
+    content.append({"type": "text", "text": f"Existing concept names for this student:\n{known}{extra}\n\n{ask}"})
+    raw = _run_tool(QUICK_SYSTEM if quick else ANALYZE_SYSTEM, content, ANALYZE_TOOL,
+                    max_tokens=4000 if quick else 16000)
+    out = _clean_analysis(raw)
+    if quick:
+        out["mistakes"] = out["mistakes"][:3]
+    return out
 
 
 def _clean_analysis(raw: dict) -> dict:
@@ -296,7 +310,7 @@ def _clean_analysis(raw: dict) -> dict:
         })
     return {
         "title": _s(raw.get("test_title"), 200),
-        "other_subject_count": int(raw.get("other_subject_count") or 0),
+        "other_subject_count": 0,
         "note": _s(raw.get("unreadable_note"), 500),
         "mistakes": out,
     }
@@ -305,7 +319,7 @@ def _clean_analysis(raw: dict) -> dict:
 # ---------------------------------------------------------------- 2. learn + practice pack
 PACK_TOOL = {
     "name": "record_pack",
-    "description": "A short revision note and 3 practice questions for one concept.",
+    "description": "A short revision note and candidate practice questions for one concept.",
     "input_schema": {
         "type": "object",
         "properties": {
@@ -330,9 +344,11 @@ PACK_TOOL = {
     },
 }
 
-PACK_SYSTEM = f"""You are a careful NEET Physics/Biology teacher writing a SHORT revision pack for one concept a student keeps getting wrong.
+PACK_CANDIDATES = 5
 
-Write 3-5 key points (NCERT-aligned), the key formulas if any, and one tip about the exact trap she fell into. Then write EXACTLY 3 NEET-level multiple-choice questions on this concept, each with exactly 4 options, one correct answer, and a 1-2 sentence explanation. Questions must be answerable without a diagram. Make them different from the earlier questions listed. Double-check every answer key: a wrong key harms the student. If you are not certain, choose a simpler question you are certain about.
+PACK_SYSTEM = f"""You are a careful NEET Physics/Chemistry/Biology teacher writing a SHORT revision pack for one concept a student keeps getting wrong.
+
+Write 3-5 key points (NCERT-aligned), the key formulas if any, and one tip about the exact trap she fell into. Then write {PACK_CANDIDATES} NEET-level multiple-choice questions on this concept, each with exactly 4 options, one correct answer, and a 1-2 sentence explanation. Questions must be answerable without a diagram or a calculator. Make them different from the earlier questions listed. Every answer key must be right: a second teacher will re-solve each question and discard any that disagree with your key, so prefer a simpler question you are certain about over a clever one you are not.
 
 {PLAIN_TEXT_RULE}"""
 
@@ -346,8 +362,10 @@ KIND_HINT = {
 
 
 def make_pack(topic: dict, mistakes: list[dict], kind: str, prior_stems: list[str]) -> dict:
+    """A short note plus 3 practice questions. Candidates are re-solved by a second AI pass and only
+    questions whose key the checker agrees with are kept (pack["verified"] says whether the check ran)."""
     if settings.ai_mode == "mock":
-        return _mock_pack(topic)
+        return _mock_pack(topic) | {"verified": True}
     ms = "\n".join(
         f"- Q: {m['question_text'][:400]} | her answer: {m['her_answer'] or '-'} | correct: {m['correct_answer'] or '-'} | likely reason: {m['likely_reason']}"
         for m in mistakes
@@ -357,24 +375,39 @@ def make_pack(topic: dict, mistakes: list[dict], kind: str, prior_stems: list[st
         f"Subject: {topic['subject']}\nChapter: {topic['chapter']}\nConcept: {topic['concept']}\n"
         f"{KIND_HINT.get(kind, '')}\n\nHer mistakes on this concept:\n{ms}\n\nEarlier practice questions (do not repeat):\n{prior}"
     )
+    good: list[dict] = []
+    first: dict | None = None
     for attempt in range(2):
-        raw = _run_tool(PACK_SYSTEM, [{"type": "text", "text": text}], PACK_TOOL, max_tokens=3000)
+        raw = _run_tool(PACK_SYSTEM, [{"type": "text", "text": text}], PACK_TOOL, max_tokens=4500)
         pack = _clean_pack(raw)
-        if pack:
-            return pack
-        log.warning("Pack validation failed (attempt %s)", attempt + 1)
-    raise AIError("Could not prepare your practice questions. Please try again.")
+        if not pack:
+            log.warning("Pack validation failed (attempt %s)", attempt + 1)
+            continue
+        first = first or pack
+        flags = verify_questions(pack["questions"])
+        if flags is None:  # the checker itself could not run: do not block the student
+            log.warning("Answer check unavailable; serving unverified questions")
+            return pack | {"questions": pack["questions"][:3], "verified": False}
+        good += [q for q, ok in zip(pack["questions"], flags) if ok]
+        if len(good) >= 3:
+            return first | {"questions": good[:3], "verified": True}
+        log.warning("Only %s/%s questions passed the answer check (attempt %s)", len(good), len(flags), attempt + 1)
+    raise AIError("Could not prepare reliable practice questions for this concept. Please try again in a minute.")
+
+
+def _clean_question(q: dict) -> dict | None:
+    opts = [_s(o, 300) for o in (q.get("options") or [])]
+    ans = q.get("answer")
+    if len(opts) != 4 or not all(opts) or len(set(opts)) != 4:
+        return None
+    if isinstance(ans, bool) or not isinstance(ans, int) or not 0 <= ans <= 3 or not _s(q.get("q"), 800):
+        return None
+    return {"q": _s(q["q"], 800), "options": opts, "answer": ans, "explanation": _s(q.get("explanation"), 600)}
 
 
 def _clean_pack(raw: dict) -> dict | None:
-    qs = []
-    for q in (raw.get("questions") or [])[:3]:
-        opts = [_s(o, 300) for o in (q.get("options") or [])]
-        ans = q.get("answer")
-        if len(opts) != 4 or not all(opts) or not isinstance(ans, int) or not 0 <= ans <= 3 or not _s(q.get("q"), 800):
-            return None
-        qs.append({"q": _s(q["q"], 800), "options": opts, "answer": ans, "explanation": _s(q.get("explanation"), 600)})
-    if len(qs) != 3:
+    qs = [c for c in (_clean_question(q) for q in (raw.get("questions") or [])[:PACK_CANDIDATES + 1]) if c]
+    if len(qs) < 3:
         return None
     return {
         "key_points": [_s(p, 300) for p in (raw.get("key_points") or [])[:6] if _s(p)],
@@ -382,6 +415,150 @@ def _clean_pack(raw: dict) -> dict | None:
         "tip": _s(raw.get("tip"), 400),
         "questions": qs,
     }
+
+
+# ---------------------------------------------------------------- 2b. answer check (second opinion)
+VERIFY_TOOL = {
+    "name": "record_answers",
+    "description": "Your own independent answer to each question.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "answers": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "id": {"type": "integer"},
+                        "answer": {"type": "integer",
+                                   "description": "Index 0-3 of the option you believe is correct. -1 if no option or more than one option is correct, or the question is unclear."},
+                        "sure": {"type": "boolean", "description": "false if you are not confident in your answer."},
+                    },
+                    "required": ["id", "answer", "sure"],
+                },
+            }
+        },
+        "required": ["answers"],
+    },
+}
+
+VERIFY_SYSTEM = f"""You are a strict NEET examiner checking multiple-choice questions written by someone else. Solve every question yourself from first principles and NCERT. You are not given their answer key, so do not guess what the writer intended. If a question is ambiguous, has two defensible options, or has no correct option, answer -1. Work carefully through any calculation. Set sure to false when you are not confident.
+
+{PLAIN_TEXT_RULE}"""
+
+
+def _apply_verdicts(qs: list[dict], raw: dict) -> list[bool] | None:
+    """Compare the checker's independent answers with each key. None means the checker returned nothing usable."""
+    got = {}
+    for a in raw.get("answers") or []:
+        if isinstance(a, dict) and isinstance(a.get("id"), int) and not isinstance(a.get("answer"), bool):
+            got[a["id"]] = a
+    if not got:
+        return None
+    return [i in got and got[i].get("answer") == q["answer"] and got[i].get("sure") is not False
+            for i, q in enumerate(qs)]
+
+
+def verify_questions(qs: list[dict]) -> list[bool] | None:
+    """One flag per question: True if an independent solve agrees with the key. None if the check could not run."""
+    if settings.ai_mode == "mock":
+        return [True] * len(qs)
+    lines = []
+    for i, q in enumerate(qs):
+        opts = "\n".join(f"  {'ABCD'[j]}. {o}" for j, o in enumerate(q["options"]))
+        lines.append(f"id={i}: {q['q']}\n{opts}")
+    try:
+        raw = _run_tool(VERIFY_SYSTEM, [{"type": "text", "text": "\n\n".join(lines)}], VERIFY_TOOL, max_tokens=3000)
+    except AIError as e:
+        log.warning("Answer check failed: %s", e)
+        return None
+    return _apply_verdicts(qs, raw)
+
+
+# ---------------------------------------------------------------- 2c. weak-spot mini-mock
+MOCK_TOOL = {
+    "name": "record_mock",
+    "description": "NEET-style multiple-choice questions for a timed mini-mock.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "questions": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "topic_id": {"type": "integer", "description": "The id of the concept this question tests."},
+                        "q": {"type": "string"},
+                        "options": {"type": "array", "items": {"type": "string"}},
+                        "answer": {"type": "integer", "description": "Index 0-3 of the correct option."},
+                        "explanation": {"type": "string"},
+                    },
+                    "required": ["topic_id", "q", "options", "answer", "explanation"],
+                },
+            }
+        },
+        "required": ["questions"],
+    },
+}
+
+MOCK_SYSTEM = f"""You write a short timed NEET mock test for one student, built from the concepts she keeps getting wrong. For each concept (by topic_id) write the number of NEET-level multiple-choice questions asked for, each with exactly 4 options, one correct answer and a 1-2 sentence explanation. Mix direct questions with a couple of tricky ones, as in the real paper. Questions must be answerable in about a minute, without a diagram or a calculator. Do not repeat the earlier questions listed. A second examiner will re-solve every question and discard any that disagree with your key, so prefer a simpler question you are certain about over a clever one you are not.
+
+{PLAIN_TEXT_RULE}"""
+
+
+def make_mock(topics: list[dict], total: int) -> tuple[list[dict], bool]:
+    """topics: [{id, subject, chapter, concept, mistake_snippets, prior}]. Returns (questions, verified).
+    Each question carries topic_id. Questions the checker disagrees with are dropped."""
+    import math
+    import random
+
+    per = min(5, max(2, math.ceil(total * 1.3 / len(topics))))
+    if settings.ai_mode == "mock":
+        qs = [_mock_pack(t)["questions"][i % 3] | {"topic_id": t["id"]} for i in range(per) for t in topics]
+        return _pick_mock(qs, total, topics), True
+    lines = []
+    for t in topics:
+        snippets = " || ".join(m[:160] for m in t["mistake_snippets"][:3]) or "(none)"
+        prior = " || ".join(p[:100] for p in t.get("prior", [])[-4:]) or "(none)"
+        lines.append(f"topic_id={t['id']} | {t['subject']} > {t['chapter']} > {t['concept']} | write {per} questions\n"
+                     f"  her mistakes: {snippets}\n  earlier questions to avoid: {prior}")
+    good: list[dict] = []
+    for attempt in range(2):
+        raw = _run_tool(MOCK_SYSTEM, [{"type": "text", "text": "\n\n".join(lines)}], MOCK_TOOL, max_tokens=7000)
+        valid_ids = {t["id"] for t in topics}
+        cands = []
+        for q in (raw.get("questions") or [])[:total * 3]:
+            c = _clean_question(q)
+            if c and q.get("topic_id") in valid_ids:
+                cands.append(c | {"topic_id": q["topic_id"]})
+        if not cands:
+            continue
+        flags = verify_questions(cands)
+        if flags is None:
+            log.warning("Answer check unavailable; serving unverified mini-mock")
+            return _pick_mock(cands, total, topics), False
+        good += [q for q, ok in zip(cands, flags) if ok]
+        if len(good) >= total:
+            break
+    if len(good) < max(4, total // 2):
+        raise AIError("Could not build a reliable mini-mock right now. Please try again in a minute.")
+    return _pick_mock(good, total, topics), True
+
+
+def _pick_mock(qs: list[dict], total: int, topics: list[dict]) -> list[dict]:
+    """Round-robin across concepts so every weak spot is tested, then mix the order like a real paper."""
+    import random
+
+    by: dict[int, list[dict]] = {t["id"]: [] for t in topics}
+    for q in qs:
+        by[q["topic_id"]].append(q)
+    out: list[dict] = []
+    while len(out) < total and any(by.values()):
+        for t in topics:
+            if by[t["id"]] and len(out) < total:
+                out.append(by[t["id"]].pop(0))
+    random.Random(sum(q["topic_id"] * 31 + len(q["q"]) for q in out)).shuffle(out)
+    return out
 
 
 # ---------------------------------------------------------------- 3. monthly notebook notes
@@ -438,11 +615,19 @@ def summarize_notebook(topics: list[dict]) -> dict[int, dict]:
 
 
 # ---------------------------------------------------------------- mock (dev/tests only)
-def _mock_analyze() -> dict:
+def _mock_analyze(quick: bool = False, note: str = "") -> dict:
     base = {"her_answer": "B", "correct_answer": "C", "skipped": False, "confidence": "medium"}
+    if quick:
+        return {
+            "title": "", "other_subject_count": 0, "note": "",
+            "mistakes": [base | {
+                "question_no": "", "question_text": (note.strip() or "Hybridisation of carbon in ethene?")[:300],
+                "subject": "Chemistry", "chapter": "Hydrocarbons", "concept": "Hybridisation in alkenes",
+                "cause": "concept_gap", "likely_reason": "Added by the student as a question she missed."}],
+        }
     return {
         "title": "Mock NEET Test",
-        "other_subject_count": 2,
+        "other_subject_count": 0,
         "note": "",
         "mistakes": [
             base | {"question_no": "3", "question_text": "Moment of inertia of a ring about its diameter? (A) MR^2 (B) MR^2/2 (C) MR^2/4 (D) 2MR^2",
@@ -460,6 +645,10 @@ def _mock_analyze() -> dict:
             base | {"question_no": "130", "question_text": "Site of gaseous exchange in human lungs?",
                     "subject": "Biology", "chapter": "Human Physiology", "concept": "Alveoli and gas exchange",
                     "cause": "misread_question", "likely_reason": "Possibly misread 'site' as 'pathway'."},
+            base | {"question_no": "75", "question_text": "Which halogen has the highest electron gain enthalpy magnitude? (A) F (B) Cl (C) Br (D) I",
+                    "subject": "Chemistry", "chapter": "Classification of Elements and Periodicity",
+                    "concept": "Electron gain enthalpy of halogens", "cause": "factual_recall",
+                    "likely_reason": "Assumed fluorine is highest, but chlorine is the exception."},
             base | {"question_no": "55", "question_text": "A convex lens of focal length 20 cm forms an image of... (skipped)",
                     "subject": "Physics", "chapter": "Optics", "concept": "Lens formula", "her_answer": "",
                     "skipped": True, "cause": "time_pressure", "likely_reason": "Left unattempted."},

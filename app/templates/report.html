@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Where your marks went – {{ app_name }}{% endblock %}
+{% block content %}
+<h1 style="font-size:2rem">Where your marks went</h1>
+
+{% if not r.total %}
+  <div class="card">
+    <p style="margin:0 0 12px"><b>Nothing to show yet.</b> Upload a test result and we will add up what each mistake cost you.</p>
+    <a class="btn" href="/upload">Upload a test</a>
+  </div>
+{% else %}
+  <p class="muted">Across {{ r.n_tests }} test{{ '' if r.n_tests==1 else 's' }}. NEET gives +{{ correct }} for a right answer and {{ penalty }} off for a wrong one, so a wrong answer costs {{ correct + penalty }} marks against a full score and a skipped one costs {{ correct }}. These are estimates from the mistakes we could read.</p>
+
+  <div class="grid g3" style="margin-bottom:14px">
+    <div class="card tight stat"><b>{{ r.total }}</b><span>marks left behind</span></div>
+    <div class="card tight stat"><b>{{ r.forgone }}</b><span>marks you did not earn</span></div>
+    <div class="card tight stat"><b>{{ r.penalty }}</b><span>marks taken by negative marking</span></div>
+  </div>
+
+  {% if insights %}
+  <div class="card">
+    <h3>What stands out</h3>
+    <ul style="margin:0;padding-left:20px">{% for line in insights %}<li>{{ line }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+
+  <div class="card">
+    <h3>Marks lost by reason</h3>
+    {% for key, n in r.by_cause.items() %}
+      <div class="row small"><span>{{ CAUSES.get(key, key) }}</span><b>{{ n }}</b></div>
+      <div class="bar"><i style="width:{{ (n / r.total * 100)|round|int }}%"></i></div>
+    {% endfor %}
+  </div>
+
+  <div class="grid g2">
+    <div class="card">
+      <h3>By subject</h3>
+      {% for key, n in r.by_subject.items() %}
+        <div class="row small"><span>{{ key }}</span><b>{{ n }}</b></div>
+        <div class="bar"><i style="width:{{ (n / r.total * 100)|round|int }}%"></i></div>
+      {% endfor %}
+    </div>
+    <div class="card">
+      <h3>Chapters costing you most</h3>
+      {% for c in r.chapters %}
+        <div class="row small" style="margin-bottom:6px"><span>{{ c.chapter }} <span class="muted">· {{ c.subject }}</span></span><b>{{ c.marks }}</b></div>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if r.repeat %}
+  <div class="card">
+    <h3>Concepts you slipped on again</h3>
+    <p class="small muted">{{ r.repeat_marks }} marks. Fix these first.</p>
+    {% for c in r.repeat %}
+      <div class="row small" style="margin-bottom:6px"><span>{{ c.topic.concept }} <span class="muted">· {{ c.topic.chapter }}</span></span><b>{{ c.marks }}</b></div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="card">
+    <h3>Test by test</h3>
+    {% for row in r.tests %}
+      <a href="/tests/{{ row.test.id }}" style="text-decoration:none;color:inherit">
+        <div class="row small" style="margin-bottom:6px"><span>{{ row.test.title or ('Test #' ~ row.test.id) }} <span class="muted">· {{ row.test.created_at.strftime('%d %b') }}</span></span><b>{{ row.marks }} marks</b></div>
+      </a>
+    {% endfor %}
+  </div>
+  <div class="row"><a class="btn" href="/mock">Practise your weak spots</a><a href="/today">Back to today</a></div>
+{% endif %}
+{% endblock %}

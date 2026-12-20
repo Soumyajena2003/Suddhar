@@ -48,7 +48,7 @@ def test_serverless_mode_finishes_inside_the_request(client, monkeypatch):
     assert r.status_code == 303
     db = SessionLocal()
     test = db.query(Test).one()
-    assert test.status == "done" and db.query(Mistake).count() == 6
+    assert test.status == "done" and db.query(Mistake).count() == 7
     db.close()
 
 

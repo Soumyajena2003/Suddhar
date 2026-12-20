@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Weak-spot mini-mock – {{ app_name }}{% endblock %}
+{% block content %}
+<h1 style="font-size:2rem">Weak-spot mini-mock</h1>
+<p class="muted">A short timed test built only from the concepts you keep missing, in the same layout as the NEET computer-based test. +4 for a right answer, -1 for a wrong one, one minute a question.</p>
+
+{% if active %}
+  <div class="card row">
+    <div><b>You have a mini-mock in progress</b><div class="muted small">{{ active.seconds_allowed // 60 }} minutes</div></div>
+    <a class="btn" href="/mock/{{ active.id }}">Resume</a>
+  </div>
+{% endif %}
+
+{% if topics %}
+  <div class="card">
+    <h3>What it will test</h3>
+    <ul style="margin:0 0 12px;padding-left:20px">
+      {% for t in topics %}<li>{{ t.concept }} <span class="muted small">· {{ t.subject }} · {{ t.chapter }}</span></li>{% endfor %}
+    </ul>
+    <form method="post" action="/mock/start" id="mstart">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label for="size">How long?</label>
+      <select id="size" name="size" style="max-width:260px">
+        {% for n, secs in sizes.items() %}<option value="{{ n }}">{{ n }} questions · {{ secs // 60 }} minutes</option>{% endfor %}
+      </select>
+      <button class="btn" type="submit" id="mbtn" style="margin-top:14px">Start mini-mock</button>
+      <p class="small muted" id="mwait" hidden style="margin-top:12px">Writing and double-checking your questions… this takes up to a minute. Please keep this page open.</p>
+    </form>
+    <p class="small muted" style="margin:12px 0 0">Questions are written by AI and each answer key is re-solved by a second check before you see it. Wrong answers put that concept back into your revision schedule.</p>
+  </div>
+{% else %}
+  <div class="card">
+    <p style="margin:0 0 12px"><b>No weak spots yet.</b> Upload a test result and we will build mini-mocks from your mistakes.</p>
+    <a class="btn" href="/upload">Upload a test</a>
+  </div>
+{% endif %}
+
+{% if done %}
+  <h2 style="margin-top:24px">Recent mini-mocks</h2>
+  {% for m in done %}
+  <a href="/mock/{{ m.id }}/result" style="text-decoration:none;color:inherit">
+    <div class="card tight row"><span>{{ m.finished_at.strftime('%d %b, %H:%M') }}</span><b>{{ m.marks }} marks · {{ m.correct }} right</b></div>
+  </a>
+  {% endfor %}
+{% endif %}
+<script>
+document.getElementById('mstart') && document.getElementById('mstart').addEventListener('submit', function () {
+  var b = document.getElementById('mbtn'); b.textContent = 'Preparing…';
+  setTimeout(function () { b.disabled = true; }, 0);
+  document.getElementById('mwait').hidden = false;
+});
+</script>
+{% endblock %}

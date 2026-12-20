@@ -9,6 +9,7 @@
   <div class="card tight stat"><b>{{ stats.shaky }}</b><span>still shaky</span></div>
   <div class="card tight stat"><b>{{ stats.mastered }}</b><span>mastered</span></div>
 </div>
+{% if stats.marks_lost %}<p class="small" style="margin:-6px 0 16px"><a href="/report">About {{ stats.marks_lost }} marks left behind in your tests. See where they went.</a></p>{% endif %}
 
 <h2>Your tasks today</h2>
 {% if shown %}
@@ -40,6 +41,8 @@
 {% if last_test %}
 <div class="row" style="margin-top:22px">
   <a class="btn ghost" href="/upload">Upload another test</a>
+  <a class="btn ghost" href="/quick">Quick add a question</a>
+  <a class="btn ghost" href="/mock">Weak-spot mini-mock</a>
   <a href="/tests">All tests</a>
 </div>
 {% endif %}

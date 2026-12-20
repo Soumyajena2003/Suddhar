@@ -71,22 +71,22 @@ def test_full_flow(client):
     signup(client)
     r = upload(client)
     assert r.status_code == 200  # redirected to the finished test page (mock AI runs in-request)
-    assert "Rotational Motion" in r.text and "Why you lost marks" in r.text
+    assert "Rotational Motion" in r.text and "Where your marks went" in r.text
 
     db = SessionLocal()
     mistakes = db.query(Mistake).all()
     topics = db.query(Topic).all()
-    assert len(mistakes) == 6
-    assert len(topics) == 5  # two ring questions collapse into one topic
+    assert len(mistakes) == 7
+    assert len(topics) == 6  # two ring questions collapse into one topic
     reviews = db.query(Review).filter_by(status="pending").all()
-    assert len(reviews) == 5 * 4  # fix, d7, d14, d21 per topic, not per mistake
+    assert len(reviews) == 6 * 4  # fix, d7, d14, d21 per topic, not per mistake
     today = scheduler.today_local()
     offsets = sorted({(r.due_date - today).days for r in reviews})
     assert offsets == [0, 7, 14, 21]
 
-    # daily cap: 5 topics are due, only 3 shown
+    # daily cap: 6 topics are due, only 3 shown
     shown, waiting = scheduler.due_reviews(db, 1, today)
-    assert len(shown) == 3 and waiting == 2
+    assert len(shown) == 3 and waiting == 3
     db.close()
 
     page = client.get("/today")

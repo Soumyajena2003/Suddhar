@@ -10,12 +10,16 @@ WhatsApp is **not** included yet; reminders live in the app (the "Today" page).
 | Feature | Where |
 |---|---|
 | Sign up / log in, under-18 guardian consent, delete-my-data | `routes.py`, `privacy.html` |
-| Upload screenshots/PDF → mistakes (Physics + Biology) | `ai.analyze_test`, `routes.process_test` |
+| Upload screenshots/PDF → mistakes (Physics, Chemistry, Biology) | `ai.analyze_test`, `routes.process_test` |
 | Cause tags + one-tap correction | `test.html`, `/mistakes/{id}/cause` |
 | Learn & fix, Day 7 / 14 / 21 checks, retry if she struggles | `scheduler.py`, `revisit*.html` |
 | Daily cap (default 3 tasks) so it never becomes a backlog | `scheduler.due_reviews` |
 | Monthly notebook PDF | `pdfgen.py`, `/notebook/YYYY-MM.pdf` |
 | Repeat-error tracking (the north-star metric) | `Topic.repeat_count`, shown on Today |
+| Marks report: marks lost by cause, subject, chapter (+4 / -1 maths) | `report.py`, `/report`, `test.html` |
+| Quick add: one question photo or text into the same loop | `/quick`, `ai.analyze_test(mode="quick")` |
+| Answer check: a second AI pass re-solves generated questions, disagreements are dropped | `ai.verify_questions`, `ai.make_pack` |
+| Weak-spot mini-mock: timed, CBT-style palette, +4/-1, feeds the schedule | `/mock`, `MockSession`, `ai.make_mock` |
 
 Uploaded files are **not stored**: they are read by the AI in a background job and dropped.
 
@@ -86,9 +90,9 @@ Any host that runs `uvicorn app.main:app` and gives you a Postgres `DATABASE_URL
 - **Cause tags are best guesses** from a screenshot (no timing data). The UI says so and lets students correct them.
 - **AI practice questions and notes can be wrong.** There is a "flag a wrong question" button (`Review.flagged`); review flagged items, and consider sourcing questions from a vetted bank.
 - **Screenshots with diagrams/equations** are read less reliably than text-heavy ones.
-- **Chemistry is skipped** for now (counted, not analysed). Add it in `app/data/neet.json` and the `subject` enums in `ai.py`.
+- **Marks lost are estimates**: built from the mistakes the AI could read, assuming +4 / -1 marking. Quick-added questions are excluded.
 - **Syllabus list** in `app/data/neet.json` is a unit/chapter grouping: verify it against the current official NEET UG syllabus.
-- Tables are created on startup (`create_all`). Add Alembic migrations before changing the schema in production.
+- Tables are created on startup (`create_all`) and missing columns are added in place (`db.add_missing_columns`). Adopt Alembic before any rename, drop or type change.
 - Login throttling is in-memory (per instance). Fine for one instance; use Redis if you scale out.
 - Background analysis runs in-process. If the server restarts mid-analysis the student sees "failed" and re-uploads. A job queue is the next step if volume grows.
 - The privacy page is a plain-language draft. Have it reviewed (India's DPDP Act has rules for children's data) before a public launch.

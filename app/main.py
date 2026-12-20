@@ -12,7 +12,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from . import ai, models  # noqa: F401  (register tables)
 from .config import settings
-from .db import Base, engine
+from .db import Base, add_missing_columns, engine
 from .routes import LoginRequired, render, router
 
 
@@ -25,6 +25,7 @@ def _init_db() -> None:
     global _db_error
     try:
         Base.metadata.create_all(engine)
+        add_missing_columns()
         _db_error = ""
     except Exception as exc:  # pragma: no cover - depends on the hosting DB
         _db_error = f"{type(exc).__name__}: {str(exc).splitlines()[0][:200] if str(exc) else ''}"

@@ -34,6 +34,7 @@ class Test(Base):
     note: Mapped[str] = mapped_column(Text, default="")
     n_mistakes: Mapped[int] = mapped_column(Integer, default=0)
     other_subject_count: Mapped[int] = mapped_column(Integer, default=0)
+    kind: Mapped[str] = mapped_column(String(10), default="test", server_default="test")  # test|quick
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
@@ -98,3 +99,21 @@ class NotebookCache(Base):
     fingerprint: Mapped[str] = mapped_column(String(64))
     json_data: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class MockSession(Base):
+    """A timed weak-spot mini-mock. Questions (with keys) stay on the server until she submits."""
+    __tablename__ = "mock_sessions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    status: Mapped[str] = mapped_column(String(10), default="active")  # active|done
+    questions_json: Mapped[str] = mapped_column(Text, default="[]")
+    verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    seconds_allowed: Mapped[int] = mapped_column(Integer, default=600)
+    started_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    finished_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+    answers_json: Mapped[str] = mapped_column(Text, default="")
+    correct: Mapped[int] = mapped_column(Integer, default=0)
+    wrong: Mapped[int] = mapped_column(Integer, default=0)
+    skipped: Mapped[int] = mapped_column(Integer, default=0)
+    marks: Mapped[int] = mapped_column(Integer, default=0)

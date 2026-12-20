@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}Mini-mock – {{ app_name }}{% endblock %}
+{% block content %}
+<div id="cbt" class="cbt">
+  <div class="cbt-bar">
+    <span class="pill grey" id="qcount">Question 1 of {{ quiz|length }}</span>
+    <span class="timer" id="timer" role="timer" aria-live="off">--:--</span>
+    <button class="btn ghost small" type="button" id="palbtn" aria-expanded="false" aria-controls="pal">Question palette</button>
+  </div>
+
+  <div class="cbt-main">
+    <div class="card cbt-q">
+      <p id="qtext" class="qtext"></p>
+      <div id="opts" role="radiogroup" aria-label="Options"></div>
+    </div>
+    <aside class="card cbt-pal" id="pal" aria-label="Question palette">
+      <div id="pgrid" class="pgrid"></div>
+      <ul class="plegend small">
+        <li><i class="pb an"></i> Answered</li>
+        <li><i class="pb un"></i> Not answered</li>
+        <li><i class="pb mr"></i> Marked for review</li>
+        <li><i class="pb"></i> Not visited</li>
+      </ul>
+    </aside>
+  </div>
+
+  <div class="cbt-actions">
+    <button type="button" class="btn ghost" id="prev">Previous</button>
+    <button type="button" class="btn ghost" id="clear">Clear response</button>
+    <button type="button" class="btn ghost" id="mark">Mark for review and next</button>
+    <button type="button" class="btn" id="next">Save and next</button>
+  </div>
+  <div style="margin-top:14px"><button type="button" class="btn danger" id="finish">Submit test</button></div>
+</div>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="card sheet-box" role="dialog" aria-modal="true" aria-labelledby="sheet-h">
+    <h3 id="sheet-h">Submit your mini-mock?</h3>
+    <p id="sheet-sum" class="muted"></p>
+    <div class="row">
+      <button type="button" class="btn ghost" id="back">Go back</button>
+      <button type="button" class="btn" id="confirm">Yes, submit</button>
+    </div>
+  </div>
+</div>
+
+<form method="post" action="/mock/{{ ms.id }}/submit" id="mform">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="answers" id="answers" value="[]">
+</form>
+<script type="application/json" id="quizdata">{{ quiz|tojson }}</script>
+<script>
+(function () {
+  var Q = JSON.parse(document.getElementById('quizdata').textContent), N = Q.length;
+  var ans = [], seen = [], mk = [], cur = 0, i, submitted = false;
+  for (i = 0; i < N; i++) { ans.push(null); seen.push(false); mk.push(false); }
+  var deadline = Date.now() + {{ left }} * 1000, KEY = 'sudhaar-mock-{{ ms.id }}';
+  try {
+    var st = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (st && st.a && st.a.length === N) { ans = st.a; seen = st.s; mk = st.m; cur = Math.min(st.c || 0, N - 1); }
+  } catch (e) {}
+  function save() { try { localStorage.setItem(KEY, JSON.stringify({ a: ans, s: seen, m: mk, c: cur })); } catch (e) {} }
+  var $ = function (id) { return document.getElementById(id); };
+
+  function drawPalette() {
+    var g = $('pgrid'); g.textContent = '';
+    for (var k = 0; k < N; k++) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.textContent = k + 1;
+      b.className = 'pb' + (mk[k] ? ' mr' : ans[k] !== null ? ' an' : seen[k] ? ' un' : '') + (mk[k] && ans[k] !== null ? ' dot' : '') + (k === cur ? ' cur' : '');
+      b.setAttribute('aria-label', 'Question ' + (k + 1));
+      (function (n) { b.addEventListener('click', function () { go(n); }); })(k);
+      g.appendChild(b);
+    }
+  }
+  function draw() {
+    seen[cur] = true;
+    $('qcount').textContent = 'Question ' + (cur + 1) + ' of ' + N;
+    $('qtext').textContent = Q[cur].q;
+    var box = $('opts'); box.textContent = '';
+    Q[cur].options.forEach(function (text, j) {
+      var l = document.createElement('label'); l.className = 'opt';
+      var r = document.createElement('input'); r.type = 'radio'; r.name = 'opt'; r.value = j; r.checked = ans[cur] === j;
+      r.addEventListener('change', function () { ans[cur] = j; save(); drawPalette(); });
+      var sp = document.createElement('span'); sp.textContent = 'ABCD'.charAt(j) + '. ' + text;
+      l.appendChild(r); l.appendChild(sp); box.appendChild(l);
+    });
+    $('prev').disabled = cur === 0;
+    $('next').textContent = cur === N - 1 ? 'Save' : 'Save and next';
+    drawPalette(); save();
+    $('pal').classList.remove('open'); $('palbtn').setAttribute('aria-expanded', 'false');
+  }
+  function go(n) { cur = Math.max(0, Math.min(N - 1, n)); draw(); }
+
+  $('next').addEventListener('click', function () { go(cur + 1); });
+  $('prev').addEventListener('click', function () { go(cur - 1); });
+  $('clear').addEventListener('click', function () { ans[cur] = null; draw(); });
+  $('mark').addEventListener('click', function () { mk[cur] = true; go(cur + 1); });
+  $('palbtn').addEventListener('click', function () {
+    var open = $('pal').classList.toggle('open'); this.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.target.tagName === 'INPUT' && e.target.type !== 'radio' || e.ctrlKey || e.metaKey || e.altKey) return;
+    var k = e.key.toLowerCase(), j = 'abcd'.indexOf(k);
+    if (k.length === 1 && j > -1 && Q[cur].options[j] !== undefined) { ans[cur] = j; draw(); }
+  });
+
+  function counts() {
+    var a = 0, m = 0;
+    for (var k = 0; k < N; k++) { if (ans[k] !== null) a++; if (mk[k]) m++; }
+    return { a: a, na: N - a, m: m };
+  }
+  function doSubmit() {
+    if (submitted) return; submitted = true;
+    try { localStorage.removeItem(KEY); } catch (e) {}
+    $('answers').value = JSON.stringify(ans); $('mform').submit();
+  }
+  $('finish').addEventListener('click', function () {
+    var c = counts();
+    $('sheet-sum').textContent = c.a + ' answered, ' + c.na + ' not answered, ' + c.m + ' marked for review.';
+    $('sheet').hidden = false; $('confirm').focus();
+  });
+  $('back').addEventListener('click', function () { $('sheet').hidden = true; });
+  $('confirm').addEventListener('click', doSubmit);
+
+  function tick() {
+    var left = Math.max(0, Math.round((deadline - Date.now()) / 1000)), t = $('timer');
+    t.textContent = ('0' + Math.floor(left / 60)).slice(-2) + ':' + ('0' + (left % 60)).slice(-2);
+    t.classList.toggle('low', left <= 60);
+    if (left === 0) { doSubmit(); return; }
+    setTimeout(tick, 500);
+  }
+  draw(); tick();
+})();
+</script>
+{% endblock %}

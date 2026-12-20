@@ -60,7 +60,7 @@ def build_notebook_pdf(student: str, month_label: str, stats: dict, topics: list
             [ListItem(Paragraph(_t(f"{x['concept']} ({x['chapter']})"), body)) for x in repeat[:8]],
             bulletType="bullet", leftIndent=12))
 
-    for subject in ("Physics", "Biology"):
+    for subject in ("Physics", "Chemistry", "Biology"):
         subject_topics = [x for x in topics if x["subject"] == subject]
         if not subject_topics:
             continue

@@ -11,17 +11,21 @@
     <a class="btn" href="/upload">Upload again</a>
   </div>
 {% else %}
-  <p class="muted">{{ total }} mistake{{ '' if total==1 else 's' }} found{% if test.other_subject_count %} (plus {{ test.other_subject_count }} Chemistry, not analysed yet){% endif %}.</p>
+  <p class="muted">{{ total }} mistake{{ '' if total==1 else 's' }} found{% if test.other_subject_count %} (plus {{ test.other_subject_count }} Chemistry from an earlier version, not analysed){% endif %}.</p>
   {% if test.note %}<div class="card tight small muted">{{ test.note }}</div>{% endif %}
 
+  {% if leak %}
   <div class="card">
-    <h3>Why you lost marks</h3>
-    {% for key, n in causes|dictsort(by='value')|reverse %}
-      <div class="row small"><span>{{ CAUSES.get(key, key) }}</span><b>{{ n }}</b></div>
-      <div class="bar"><i style="width:{{ (n / total * 100)|round|int }}%"></i></div>
+    <h3>Where your marks went</h3>
+    <p style="margin:0 0 10px"><b>About {{ leak.total }} marks</b> <span class="muted">({{ leak.forgone }} not earned{% if leak.penalty %} + {{ leak.penalty }} lost to negative marking{% endif %})</span></p>
+    {% for key, n in leak.by_cause.items() %}
+      <div class="row small"><span>{{ CAUSES.get(key, key) }}</span><b>{{ n }} marks</b></div>
+      <div class="bar"><i style="width:{{ (n / leak.total * 100)|round|int }}%"></i></div>
     {% endfor %}
-    <p class="small muted" style="margin:0">These are best guesses. If one looks wrong, change it below.</p>
+    {% for line in insights %}<p class="small" style="margin:0 0 6px">{{ line }}</p>{% endfor %}
+    <p class="small muted" style="margin:6px 0 0">These are best guesses from what we could read. If a reason looks wrong, change it below. <a href="/report">See all your tests</a>.</p>
   </div>
+  {% endif %}
 
   <h2>Fix these first</h2>
   <div class="grid">

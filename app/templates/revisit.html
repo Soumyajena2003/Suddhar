@@ -34,5 +34,5 @@
   {% endfor %}
   <button class="btn" type="submit">Check my answers</button>
 </form>
-<p class="small muted" style="margin-top:14px">Practice questions are AI-generated. If one looks wrong, you can flag it after checking.</p>
+<p class="small muted" style="margin-top:14px">Practice questions are AI-generated{% if pack.verified %} and each answer key was double-checked by a second AI pass{% endif %}. If one looks wrong, you can flag it after checking.</p>
 {% endblock %}

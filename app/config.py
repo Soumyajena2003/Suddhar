@@ -39,6 +39,8 @@ class Settings:
     # Product limits
     daily_cap = int(os.environ.get("DAILY_REVIEW_CAP", "3"))  # revisit tasks shown per day
     uploads_per_day = int(os.environ.get("UPLOADS_PER_DAY", "5"))
+    quick_per_day = int(os.environ.get("QUICK_PER_DAY", "20"))
+    mocks_per_day = int(os.environ.get("MOCKS_PER_DAY", "4"))
     max_files = 6
     max_image_bytes = 5 * 1024 * 1024
     max_pdf_bytes = 20 * 1024 * 1024

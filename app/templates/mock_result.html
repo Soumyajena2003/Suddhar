@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Mini-mock result – {{ app_name }}{% endblock %}
+{% block content %}
+<h1 style="font-size:2rem">Mini-mock result</h1>
+
+<div class="grid g4" style="margin-bottom:14px">
+  <div class="card tight stat"><b>{{ ms.marks }}</b><span>marks out of {{ out_of }}</span></div>
+  <div class="card tight stat"><b>{{ ms.correct }}</b><span>right</span></div>
+  <div class="card tight stat"><b>{{ ms.wrong }}</b><span>wrong</span></div>
+  <div class="card tight stat"><b>{{ ms.skipped }}</b><span>not answered</span></div>
+</div>
+<p class="muted small">Time used: {{ used // 60 }} min {{ used % 60 }} s of {{ ms.seconds_allowed // 60 }} min.{% if ms.verified %} Every answer key was double-checked by a second AI pass.{% else %} Answer keys could not be double-checked this time, so flag anything that looks wrong to your teacher.{% endif %}</p>
+
+{% if ms.wrong or ms.skipped %}
+<div class="card">
+  <h3>Where the marks went</h3>
+  <ul style="margin:0;padding-left:20px">
+    {% if ms.wrong %}<li>{{ ms.wrong }} wrong answer{{ '' if ms.wrong==1 else 's' }} cost {{ penalty }} mark{{ '' if penalty==1 else 's' }} in negative marking, on top of the {{ ms.wrong * 4 }} you did not earn.</li>{% endif %}
+    {% if ms.skipped %}<li>{{ ms.skipped }} unanswered question{{ '' if ms.skipped==1 else 's' }} left {{ missed }} marks on the table.</li>{% endif %}
+  </ul>
+</div>
+{% endif %}
+
+<div class="card">
+  <h3>By concept</h3>
+  {% for c in per_topic %}
+    <div class="row small" style="margin-bottom:6px">
+      <span>{{ c.topic.concept }} <span class="muted">· {{ c.topic.chapter }}</span></span>
+      <b>{{ c.right }}/{{ c.total }}</b>
+    </div>
+  {% endfor %}
+  {% if ms.wrong %}<p class="small muted" style="margin:10px 0 0">Concepts you got wrong are marked shaky and will come back in your tasks within a couple of days.</p>{% endif %}
+</div>
+
+<h2 style="margin-top:24px">Review</h2>
+{% for r in rows %}
+<div class="card q">
+  <div class="row"><b>Question {{ r.n }}</b>
+    <span class="pill {{ '' if r.ok else ('grey' if r.pick is none else 'red') }}">{{ 'Right' if r.ok else ('Not answered' if r.pick is none else 'Wrong') }}</span></div>
+  {% if r.topic %}<div class="muted small">{{ r.topic.concept }}</div>{% endif %}
+  <p style="margin:8px 0 4px"><b>{{ r.q.q }}</b></p>
+  {% for opt in r.q.options %}
+    <div class="opt {{ 'ok' if loop.index0 == r.q.answer else ('bad' if loop.index0 == r.pick else '') }}"><span>{{ 'ABCD'[loop.index0] }}. {{ opt }}{% if loop.index0 == r.q.answer %} ✓{% elif loop.index0 == r.pick %} (your answer){% endif %}</span></div>
+  {% endfor %}
+  {% if r.q.explanation %}<p class="small" style="margin:8px 0 0"><b>Why:</b> {{ r.q.explanation }}</p>{% endif %}
+</div>
+{% endfor %}
+<div class="row"><a class="btn" href="/today">Back to today</a><a href="/mock">Another mini-mock</a></div>
+{% endblock %}

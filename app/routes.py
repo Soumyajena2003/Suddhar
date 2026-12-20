@@ -14,10 +14,10 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from . import ai, scheduler
+from . import ai, report, scheduler
 from .config import settings
 from .db import SessionLocal, get_db
-from .models import Mistake, NotebookCache, Review, Test, Topic, User, utcnow
+from .models import Mistake, MockSession, NotebookCache, Review, Test, Topic, User, utcnow
 from .pdfgen import build_notebook_pdf
 from .security import EMAIL_RE, check_csrf, csrf_token, hash_password, verify_password
 
@@ -155,7 +155,7 @@ def delete_account(request: Request, csrf: str = Form(""), confirm: str = Form("
     check_csrf(request, csrf)
     if confirm.strip() != "DELETE":
         return go("/privacy", "Type DELETE to confirm deleting your account.")
-    for model in (Review, Mistake, Topic, Test, NotebookCache):
+    for model in (Review, Mistake, Topic, Test, NotebookCache, MockSession):
         db.query(model).filter(model.user_id == user.id).delete()
     db.delete(user)
     db.commit()
@@ -176,6 +176,7 @@ def today(request: Request, user: User = Depends(require_user), db: Session = De
         "repeat": db.query(func.count(Topic.id)).filter(Topic.user_id == user.id, Topic.repeat_count > 0).scalar() or 0,
     }
     last_test = db.query(Test).filter(Test.user_id == user.id).order_by(Test.id.desc()).first()
+    stats["marks_lost"] = report.overall(db, user.id)["total"]
     return render(request, "today.html", user, shown=shown, waiting=waiting, upcoming=upcoming,
                   stats=stats, last_test=last_test, today=today_d)
 
@@ -193,13 +194,13 @@ def _sniff(data: bytes) -> str | None:
     return None
 
 
-def process_test(test_id: int, files: list[tuple[str, bytes]]) -> None:
+def process_test(test_id: int, files: list[tuple[str, bytes]], mode: str = "test", note: str = "") -> None:
     """Background job: read the uploaded test, save mistakes, schedule revisions. Files are never stored."""
     db = SessionLocal()
     try:
         test = db.get(Test, test_id)
         try:
-            analysis = ai.analyze_test(files, scheduler.known_concepts(db, test.user_id))
+            analysis = ai.analyze_test(files, scheduler.known_concepts(db, test.user_id), mode=mode, note=note)
             scheduler.save_analysis(db, test, analysis, scheduler.today_local())
             db.commit()
         except ai.AIError as e:
@@ -239,7 +240,7 @@ async def upload(request: Request, background: BackgroundTasks, csrf: str = Form
     if len(files) > settings.max_files:
         return fail(f"Upload at most {settings.max_files} files at a time.")
     since = utcnow() - timedelta(hours=24)
-    if db.query(func.count(Test.id)).filter(Test.user_id == user.id, Test.created_at >= since).scalar() >= settings.uploads_per_day:
+    if db.query(func.count(Test.id)).filter(Test.user_id == user.id, Test.kind == "test", Test.created_at >= since).scalar() >= settings.uploads_per_day:
         return fail(f"Daily limit of {settings.uploads_per_day} uploads reached. Try again tomorrow.")
 
     payload = []
@@ -309,8 +310,10 @@ def test_page(tid: int, request: Request, user: User = Depends(require_user), db
              .order_by(Review.id.desc()).first())
         if r:
             fix_ids[g["topic"].id] = r.id
+    leak = report.summarize(rows) if test.kind == "test" and rows else None
     return render(request, "test.html", user, test=test, groups=ordered, causes=dict(causes),
-                  total=len(rows), fix_ids=fix_ids, top_ids=[g["topic"].id for g in ordered[:3]])
+                  total=len(rows), fix_ids=fix_ids, top_ids=[g["topic"].id for g in ordered[:3]],
+                  leak=leak, insights=report.headline(leak, ai.CAUSES) if leak else [])
 
 
 @router.post("/mistakes/{mid}/cause")
@@ -323,6 +326,222 @@ def fix_cause(mid: int, request: Request, csrf: str = Form(""), cause: str = For
     m.user_cause = cause
     db.commit()
     return go(f"/tests/{m.test_id}")
+
+
+# ------------------------------------------------------------------ quick add (one question)
+QUICK_MAX_FILES = 2
+
+
+@router.get("/quick")
+def quick_form(request: Request, user: User = Depends(require_user)):
+    return render(request, "quick.html", user, error="", form={})
+
+
+@router.post("/quick")
+async def quick_add(request: Request, background: BackgroundTasks, csrf: str = Form(""),
+                    question_text: str = Form(""), note: str = Form(""),
+                    files: list[UploadFile] = File(default=[]), user: User = Depends(require_user),
+                    db: Session = Depends(get_db)):
+    check_csrf(request, csrf)
+    text, note = question_text.strip()[:1500], note.strip()[:600]
+    form = {"question_text": text, "note": note}
+
+    def fail(msg):
+        return render(request, "quick.html", user, status_code=400, error=msg, form=form)
+
+    files = [f for f in files if f.filename]
+    if not files and len(text) < 8:
+        return fail("Add a photo of the question, or type it in.")
+    if len(files) > QUICK_MAX_FILES:
+        return fail(f"Add at most {QUICK_MAX_FILES} photos.")
+    since = utcnow() - timedelta(hours=24)
+    if db.query(func.count(Test.id)).filter(Test.user_id == user.id, Test.kind == "quick",
+                                            Test.created_at >= since).scalar() >= settings.quick_per_day:
+        return fail(f"Daily limit of {settings.quick_per_day} quick adds reached. Try again tomorrow.")
+    payload = []
+    for f in files:
+        data = await f.read(settings.max_image_bytes + 1)
+        kind = _sniff(data)
+        if kind not in ("image/png", "image/jpeg", "image/webp"):
+            return fail(f"'{f.filename}' is not a PNG, JPG or WEBP photo.")
+        if len(data) > settings.max_image_bytes:
+            return fail(f"'{f.filename}' is too large (max {settings.max_image_bytes // (1024 * 1024)} MB).")
+        payload.append((kind, data))
+    if sum(len(d) for _, d in payload) > settings.max_total_upload_bytes:
+        return fail("Those photos are too large. Try a closer, smaller photo of just the question.")
+
+    test = Test(user_id=user.id, title="Quick add", kind="quick")
+    db.add(test)
+    db.commit()
+    parts = []
+    if text:
+        parts.append(f"Question as typed: {text}")
+    if note:
+        parts.append(f"What happened: {note}")
+    hint = "\n".join(parts)
+    if settings.on_vercel:
+        await run_in_threadpool(process_test, test.id, payload, "quick", hint)
+    else:
+        background.add_task(process_test, test.id, payload, "quick", hint)
+    return go(f"/tests/{test.id}")
+
+
+# ------------------------------------------------------------------ where the marks went
+@router.get("/report")
+def report_page(request: Request, user: User = Depends(require_user), db: Session = Depends(get_db)):
+    r = report.overall(db, user.id)
+    return render(request, "report.html", user, r=r, insights=report.headline(r, ai.CAUSES),
+                  correct=report.CORRECT, penalty=report.PENALTY)
+
+
+# ------------------------------------------------------------------ weak-spot mini-mock
+MOCK_SIZES = {10: 600, 15: 900}  # questions -> seconds (NEET gives about a minute a question)
+MOCK_GRACE = 120  # seconds of slack after the timer for the submit request to arrive
+
+
+def _weak_topics(db: Session, user_id: int, n: int = 5) -> list[Topic]:
+    rank = {"shaky": 0, "learning": 1, "mastered": 2}
+    topics = db.query(Topic).filter(Topic.user_id == user_id).all()
+    topics.sort(key=lambda t: (rank.get(t.status, 1), -t.repeat_count, -t.id))
+    open_ = [t for t in topics if t.status != "mastered"]
+    return (open_ or topics)[:n]
+
+
+def _own_mock(db: Session, user: User, mid: int) -> MockSession:
+    m = db.get(MockSession, mid)
+    if not m or m.user_id != user.id:
+        raise HTTPException(404, "Mini-mock not found.")
+    return m
+
+
+def _mock_left(m: MockSession) -> int:
+    return int(m.seconds_allowed - (utcnow() - m.started_at).total_seconds())
+
+
+@router.get("/mock")
+def mock_home(request: Request, user: User = Depends(require_user), db: Session = Depends(get_db)):
+    topics = _weak_topics(db, user.id)
+    active = (db.query(MockSession).filter(MockSession.user_id == user.id, MockSession.status == "active")
+              .order_by(MockSession.id.desc()).first())
+    if active and _mock_left(active) + MOCK_GRACE <= 0:
+        db.delete(active)  # abandoned past its time: nothing to resume
+        db.commit()
+        active = None
+    done = (db.query(MockSession).filter(MockSession.user_id == user.id, MockSession.status == "done")
+            .order_by(MockSession.id.desc()).limit(5).all())
+    return render(request, "mock_home.html", user, topics=topics, active=active, done=done, sizes=MOCK_SIZES)
+
+
+@router.post("/mock/start")
+def mock_start(request: Request, csrf: str = Form(""), size: int = Form(10), user: User = Depends(require_user),
+               db: Session = Depends(get_db)):
+    check_csrf(request, csrf)
+    if size not in MOCK_SIZES:
+        size = 10
+    topics = _weak_topics(db, user.id)
+    if not topics:
+        return go("/upload", "Upload a test first so we know your weak spots.")
+    since = utcnow() - timedelta(hours=24)
+    if db.query(func.count(MockSession.id)).filter(MockSession.user_id == user.id,
+                                                   MockSession.started_at >= since).scalar() >= settings.mocks_per_day:
+        return go("/mock", f"You have reached today's limit of {settings.mocks_per_day} mini-mocks. Try again tomorrow.")
+    specs = [{"id": t.id, "subject": t.subject, "chapter": t.chapter, "concept": t.concept,
+              "mistake_snippets": [m.question_text for m in scheduler.recent_mistakes(db, t.id, 3)]} for t in topics]
+    try:
+        questions, verified = ai.make_mock(specs, size)
+    except ai.AIError as e:
+        return render(request, "error.html", user, status_code=502, title="Couldn't build your mini-mock yet",
+                      message=str(e))
+    ms = MockSession(user_id=user.id, questions_json=json.dumps(questions), verified=verified,
+                     seconds_allowed=len(questions) * 60, started_at=utcnow())
+    db.add(ms)
+    db.commit()
+    return go(f"/mock/{ms.id}")
+
+
+@router.get("/mock/{mid}")
+def mock_take(mid: int, request: Request, user: User = Depends(require_user), db: Session = Depends(get_db)):
+    ms = _own_mock(db, user, mid)
+    if ms.status == "done":
+        return go(f"/mock/{ms.id}/result")
+    left = _mock_left(ms)
+    if left + MOCK_GRACE <= 0:
+        db.delete(ms)
+        db.commit()
+        return go("/mock", "That mini-mock timed out before you submitted. Start a fresh one.")
+    quiz = [{"q": q["q"], "options": q["options"]} for q in json.loads(ms.questions_json)]
+    return render(request, "mock_take.html", user, ms=ms, quiz=quiz, left=max(left, 0))
+
+
+def _grade_mock(db: Session, ms: MockSession, picks: list[int | None]) -> None:
+    qs = json.loads(ms.questions_json)
+    correct = wrong = skipped = 0
+    weak: set[int] = set()
+    for i, q in enumerate(qs):
+        pick = picks[i] if i < len(picks) else None
+        if pick is None:
+            skipped += 1
+        elif pick == q["answer"]:
+            correct += 1
+        else:
+            wrong += 1
+            weak.add(q["topic_id"])
+    ms.correct, ms.wrong, ms.skipped = correct, wrong, skipped
+    ms.marks = correct * report.CORRECT - wrong * report.PENALTY
+    ms.answers_json = json.dumps(picks)
+    ms.status, ms.finished_at = "done", utcnow()
+    today_d = scheduler.today_local()
+    for tid in weak:  # a wrong answer on a concept puts it back in play soon
+        topic = db.get(Topic, tid)
+        if not topic or topic.user_id != ms.user_id:
+            continue
+        topic.status = "shaky"
+        soon = db.query(Review).filter(Review.topic_id == tid, Review.status == "pending",
+                                       Review.due_date <= today_d + timedelta(days=2)).first()
+        if not soon:
+            db.add(Review(user_id=ms.user_id, topic_id=tid, kind="retry", due_date=today_d + timedelta(days=2)))
+
+
+@router.post("/mock/{mid}/submit")
+def mock_submit(mid: int, request: Request, csrf: str = Form(""), answers: str = Form("[]"),
+                user: User = Depends(require_user), db: Session = Depends(get_db)):
+    check_csrf(request, csrf)
+    ms = _own_mock(db, user, mid)
+    if ms.status == "done":
+        return go(f"/mock/{ms.id}/result")
+    try:
+        raw = json.loads(answers)
+    except ValueError:
+        raw = []
+    raw = raw if isinstance(raw, list) else []
+    picks = [x if isinstance(x, int) and not isinstance(x, bool) and 0 <= x <= 3 else None for x in raw[:60]]
+    _grade_mock(db, ms, picks)
+    db.commit()
+    return go(f"/mock/{ms.id}/result")
+
+
+@router.get("/mock/{mid}/result")
+def mock_result(mid: int, request: Request, user: User = Depends(require_user), db: Session = Depends(get_db)):
+    ms = _own_mock(db, user, mid)
+    if ms.status != "done":
+        return go(f"/mock/{ms.id}")
+    qs = json.loads(ms.questions_json)
+    picks = json.loads(ms.answers_json or "[]")
+    names = {t.id: t for t in db.query(Topic).filter(Topic.id.in_({q["topic_id"] for q in qs}))}
+    rows, per_topic = [], {}
+    for i, q in enumerate(qs):
+        pick = picks[i] if i < len(picks) else None
+        ok = pick == q["answer"]
+        t = names.get(q["topic_id"])
+        rows.append({"n": i + 1, "q": q, "pick": pick, "ok": ok, "topic": t})
+        if t:
+            c = per_topic.setdefault(t.id, {"topic": t, "right": 0, "total": 0})
+            c["total"] += 1
+            c["right"] += ok
+    used = int(min((ms.finished_at - ms.started_at).total_seconds(), ms.seconds_allowed))
+    return render(request, "mock_result.html", user, ms=ms, rows=rows, per_topic=list(per_topic.values()),
+                  out_of=len(qs) * report.CORRECT, used=used, penalty=ms.wrong * report.PENALTY,
+                  missed=ms.skipped * report.CORRECT)
 
 
 # ------------------------------------------------------------------ revisit
